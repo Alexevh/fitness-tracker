@@ -1,0 +1,39 @@
+name: Deploy a GitHub Pages
+
+# Corre las pruebas y publica los archivos estáticos en la rama gh-pages, que GitHub Pages sirve.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Armar el sitio
+        run: |
+          mkdir _site
+          cp -r index.html css js sw.js manifest.webmanifest icon.svg _site/
+          touch _site/.nojekyll
+      - name: Publicar en gh-pages
+        working-directory: _site
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Deploy ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

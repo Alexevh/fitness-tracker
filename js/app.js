@@ -1,0 +1,760 @@
+/* Avance — interfaz: navegación, formularios, vistas y gestión de datos. */
+(function () {
+  'use strict';
+  const { U, Store, Charts, A } = window;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = U.esc;
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------------------------------------------------------------- Preferencias de interfaz
+  const UI_KEY = 'avance.ui.v1';
+  const ui = { wRange: '3m', aRange: '3m', aMetric: 'steps', segMin: '7', scMetric: 'steps', mFilter: 'all', aFilter: '90',
+    bodyMode: 'delta', mSeries: { waist: true, back: true, legs: true, arms: true }, mLimit: 40, aLimit: 40, pAll: false };
+  try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) { /* sin preferencias */ }
+  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, pAll: false })); } catch (e) { /* ignorar */ } };
+
+  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', objetivos: 'Objetivos' };
+  const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182 };
+  const rangeFrom = k => RANGE_DAYS[k] ? U.addDays(U.todayISO(), -RANGE_DAYS[k]) : null;
+  const BODY = [
+    { k: 'waist', label: 'Cintura', color: 'var(--c-waist)' },
+    { k: 'back', label: 'Espalda', color: 'var(--c-back)' },
+    { k: 'legs', label: 'Piernas', color: 'var(--c-legs)' },
+    { k: 'arms', label: 'Brazos', color: 'var(--c-arms)' },
+  ];
+
+  // ---------------------------------------------------------------- Avisos y diálogos
+  function toast(msg, opts = {}) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+    if (opts.action) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = opts.action;
+      b.addEventListener('click', () => { t.remove(); opts.onAction(); });
+      t.appendChild(b);
+    }
+    $('#toasts').appendChild(t);
+    setTimeout(() => t.remove(), opts.action ? 8000 : 3800);
+  }
+
+  const dlg = $('#dlg');
+  /** Diálogo modal propio. buttons: [{label, value, kind}]. Devuelve el value elegido o 'cancel'. */
+  function ask({ title, body, buttons }) {
+    return new Promise(resolve => {
+      $('#dlg-title').textContent = title;
+      $('#dlg-body').innerHTML = body;
+      $('#dlg-btns').innerHTML = buttons.map(b => `<button class="btn ${b.kind || ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('');
+      dlg.returnValue = '';
+      const opener = document.activeElement;
+      dlg.addEventListener('close', () => { resolve(dlg.returnValue || 'cancel'); if (opener && opener.focus) opener.focus(); }, { once: true });
+      dlg.showModal();
+      const def = $('#dlg-btns .primary') || $('#dlg-btns button');
+      if (def) def.focus();
+    });
+  }
+  const confirmDlg = (title, body, okLabel, danger) => ask({ title, body: `<p>${body}</p>`,
+    buttons: [{ label: 'Cancelar', value: 'cancel' }, { label: okLabel, value: 'ok', kind: danger ? 'danger-solid' : 'primary' }] })
+    .then(v => v === 'ok');
+
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ---------------------------------------------------------------- Campos de fecha DD/MM/AAAA
+  function setupDateFields() {
+    for (const w of $$('.date-field')) {
+      const txt = w.querySelector('input[type=text]'), nat = w.querySelector('.native'), btn = w.querySelector('.pick');
+      btn.addEventListener('click', () => {
+        nat.value = U.parseDMY(txt.value) || U.todayISO();
+        try { nat.showPicker(); } catch (e) { nat.style.pointerEvents = 'auto'; nat.focus(); nat.click(); }
+      });
+      nat.addEventListener('change', () => {
+        if (!nat.value) return;
+        txt.value = U.fmtDate(nat.value);
+        nat.style.pointerEvents = '';
+        txt.focus();
+      });
+      txt.addEventListener('input', e => {
+        if (e.inputType === 'insertText' && /\d/.test(e.data || '') && /^(\d{2}|\d{2}\/\d{2})$/.test(txt.value)) txt.value += '/';
+      });
+      txt.addEventListener('blur', () => { const iso = U.parseDMY(txt.value); if (iso) txt.value = U.fmtDate(iso); });
+    }
+  }
+
+  // ---------------------------------------------------------------- Errores de formulario
+  function showErrors(form, prefix, errors, onDup) {
+    let first = null;
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      const p = document.getElementById(`${prefix}-${el.name}-err`);
+      if (!p) continue;
+      const msg = errors[el.name];
+      p.textContent = msg || '';
+      if (msg) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', p.id); first = first || el; }
+      else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+    }
+    if (errors._dupId && onDup) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Editar ese registro';
+      b.addEventListener('click', () => onDup(errors._dupId));
+      $(`#${prefix}-date-err`).append(' ', b);
+    }
+    const fe = $(`#${prefix}-form-err`);
+    fe.hidden = !errors._form; fe.textContent = errors._form || '';
+    if (first) first.focus();
+    else if (errors._form) { const el = [...form.elements].find(x => x.name && x.name !== 'date'); if (el) el.focus(); }
+  }
+  const readForm = form => { const o = {}; for (const el of form.elements) if (el.name) o[el.name] = el.value; return o; };
+
+  // ---------------------------------------------------------------- CRUD de mediciones y actividad
+  function makeCrud(kind, prefix, txt) {
+    const form = $(`#${prefix}-form`), title = $(`#${prefix}-form-title`), submit = $(`#${prefix}-submit`), cancel = $(`#${prefix}-cancel`);
+    const listOf = () => kind === 'measurement' ? Store.get().measurements : Store.get().activities;
+    const c = { editId: null };
+    c.reset = date => {
+      form.reset(); c.editId = null;
+      form.elements.date.value = U.fmtDate(date || U.todayISO());
+      title.textContent = txt.newTitle; submit.textContent = txt.save; cancel.hidden = true;
+      showErrors(form, prefix, {});
+    };
+    c.edit = id => {
+      const it = listOf().find(x => x.id === id);
+      if (!it) return;
+      c.editId = id;
+      form.elements.date.value = U.fmtDate(it.date);
+      for (const f of Store.FIELDS[kind]) form.elements[f.k].value = U.toInput(it[f.k]);
+      form.elements.notes.value = it.notes || '';
+      title.textContent = `Editar ${txt.one} del ${U.fmtDate(it.date)}`;
+      submit.textContent = 'Guardar cambios'; cancel.hidden = false;
+      showErrors(form, prefix, {});
+      form.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+      form.elements.date.focus({ preventScroll: true });
+    };
+    cancel.addEventListener('click', () => c.reset());
+    form.addEventListener('keydown', e => { if (e.key === 'Escape' && c.editId) c.reset(); });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validate(kind, readForm(form), { excludeId: c.editId });
+      showErrors(form, prefix, r.errors, c.edit);
+      if (!r.ok) return;
+      const before = A.goal(Store.get());
+      const wasEdit = !!c.editId;
+      try { Store.save(kind, r.value, c.editId); }
+      catch (err) { toast(err.message); return; }
+      toast(wasEdit ? 'Cambios guardados.' : txt.saved);
+      if (kind === 'measurement' && r.value.weight != null) celebrate(before, r.value);
+      c.reset();
+    });
+    return c;
+  }
+
+  function celebrate(before, value) {
+    const after = A.goal(Store.get());
+    if (!after || !after.cur || after.cur.date !== value.date) return;
+    if (after.reached && before && !before.reached && after.target != null) toast('¡Llegaste a tu peso objetivo! Podés fijar uno nuevo en Objetivos.');
+    else if (before && before.min != null && after.dir < 0 && value.weight < before.min) toast('Nueva marca: es tu peso más bajo registrado.');
+    else if (before && before.min != null && after.dir > 0 && after.pts.length > 1 && value.weight > Math.max(...before.pts.map(p => p.v))) toast('Nueva marca: es tu peso más alto registrado.');
+  }
+
+  let mCrud, aCrud;
+
+  async function deleteRecord(kind, id) {
+    const list = kind === 'measurement' ? Store.get().measurements : Store.get().activities;
+    const it = list.find(x => x.id === id);
+    if (!it) return;
+    const what = kind === 'measurement' ? 'la medición' : 'el registro de actividad';
+    if (!await confirmDlg('¿Eliminar registro?', `Se eliminará ${what} del ${U.fmtDate(it.date)}.`, 'Eliminar', true)) return;
+    const removed = Store.remove(kind, id);
+    const crud = kind === 'measurement' ? mCrud : aCrud;
+    if (crud.editId === id) crud.reset();
+    toast(`Registro del ${U.fmtDate(removed.date)} eliminado.`, { action: 'Deshacer', onAction: () => {
+      if (!Store.restore(kind, removed)) toast('No se pudo restaurar: ya hay otro registro en esa fecha.');
+    } });
+  }
+
+  // ---------------------------------------------------------------- Navegación
+  function route(focus) {
+    let r = location.hash.slice(1);
+    if (!ROUTES[r]) r = 'dashboard';
+    ui.route = r;
+    for (const v of $$('.view')) v.hidden = v.dataset.view !== r;
+    for (const a of $$('[data-route]')) { if (a.dataset.route === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    document.title = `${ROUTES[r]} · Avance`;
+    if (r === 'objetivos') fillGoalsForm();
+    render();
+    if (focus) { const h = $(`#h-${r}`); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  }
+
+  function syncSegs() {
+    for (const g of $$('[data-seg]')) for (const b of g.querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(String(ui[g.dataset.seg]) === b.dataset.v));
+  }
+
+  function render() {
+    $('#storage-warn').hidden = Store.available();
+    syncSegs();
+    const r = ui.route;
+    if (r === 'dashboard') renderDashboard();
+    else if (r === 'mediciones') renderMeasurements();
+    else if (r === 'actividad') renderActivity();
+    else if (r === 'objetivos') renderGoals();
+  }
+
+  // ---------------------------------------------------------------- Dashboard
+  function renderDashboard() {
+    const s = Store.get();
+    const empty = Store.isEmpty();
+    $('#dash-empty').hidden = !empty;
+    $('#dash-main').hidden = empty;
+    if (empty) return;
+    const g = A.goal(s);
+    renderHero(g, s);
+    renderWeightChart(g, s);
+    renderKpis(s);
+    renderBody(s);
+    renderActChart(s);
+    renderAnalysis(s);
+  }
+
+  const kgw = (n, dec = 2) => `${U.signed(n, dec)} kg/sem`;
+
+  function renderHero(g, s) {
+    const el = $('#hero-figures');
+    if (!g || !g.cur) {
+      el.innerHTML = `<p class="hero-label">Peso actual</p><p class="big">—</p>
+        <p class="hero-note">Todavía no registraste tu peso. Con dos o más mediciones vas a ver tu tendencia y el progreso hacia el objetivo.</p>
+        <div class="hero-cta"><a class="btn" href="#mediciones">Registrar peso</a></div>`;
+      return;
+    }
+    const facts = [];
+    let html = `<p class="hero-label">Peso actual · ${esc(U.fmtDate(g.cur.date))}</p>
+      <p class="big">${esc(U.fmtFixed(g.cur.v, 1))}<span>kg</span></p>`;
+    if (g.changeFromStart != null && g.startDate)
+      html += `<p class="hero-delta">${esc(U.signed(g.changeFromStart, 1))} kg desde el inicio <span style="font-weight:500">(${esc(U.fmt(g.start, 1))} kg el ${esc(U.fmtDate(g.startDate))})</span></p>`;
+    if (g.target != null) {
+      const pct = Math.round(g.progress);
+      html += `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progreso hacia el peso objetivo"><div style="width:${pct}%"></div></div>
+        <p><b>${pct} %</b> del camino hacia ${esc(U.fmt(g.target, 1))} kg · ${g.reached ? '<b>objetivo alcanzado</b>' : `faltan ${esc(U.fmt(Math.abs(g.remaining), 1))} kg`}</p>`;
+      if (g.targetDate) facts.push(['Fecha objetivo', g.daysLeft >= 0 ? `${U.fmtDate(g.targetDate)} · ${g.daysLeft} días` : `${U.fmtDate(g.targetDate)} (vencida)`]);
+      if (g.neededPerWeek != null) facts.push(['Ritmo necesario', kgw(g.neededPerWeek)]);
+    }
+    facts.push(['Tendencia 4 semanas', g.trend ? kgw(g.trend.perWeek) : 'Faltan datos']);
+    if (g.target != null && !g.reached && g.projectionKnown) facts.push(['Proyección', g.projected ? U.fmtDate(g.projected) : 'No converge']);
+    if (g.vsPlan != null && !g.reached) {
+      const ahead = g.vsPlan * g.dir > 0;
+      facts.push(['Respecto al plan', Math.abs(g.vsPlan) < 0.1 ? 'En el plan' : `${U.fmt(Math.abs(g.vsPlan), 1)} kg ${ahead ? 'adelante' : 'atrás'}`]);
+    }
+    if (g.bmi) facts.push(['IMC', U.fmt(g.bmi, 1)]);
+    html += `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+
+    let note = '';
+    if (g.target == null) note = 'Definí un peso y una fecha objetivo para ver tu progreso, el ritmo necesario y la proyección.';
+    else if (g.reached) note = 'Llegaste a tu objetivo. Podés mantenerlo o fijar uno nuevo en Objetivos.';
+    else if (g.trend && g.neededPerWeek != null) {
+      const sameDir = Math.sign(g.trend.perWeek) === Math.sign(g.neededPerWeek);
+      if (sameDir && Math.abs(g.trend.perWeek) >= Math.abs(g.neededPerWeek)) note = 'Al ritmo de las últimas cuatro semanas llegarías antes de la fecha objetivo.';
+      else note = `Para llegar a tiempo, el ritmo semanal tendría que pasar de ${kgw(g.trend.perWeek)} a ${kgw(g.neededPerWeek)}.`;
+    } else if (!g.trend) note = 'Con al menos tres pesajes en una semana vas a ver tu tendencia y la proyección.';
+    if (g.cur.v === g.min && g.pts.length > 3 && g.dir < 0) note = 'Tu última medición es la más baja registrada. ' + note;
+    if (note) html += `<p class="hero-note">${esc(note)}</p>`;
+    if (g.target == null) html += '<div class="hero-cta"><a class="btn" href="#objetivos">Definir objetivo</a></div>';
+    el.innerHTML = html;
+  }
+
+  function renderWeightChart(g, s) {
+    const host = $('#ch-weight');
+    const today = U.todayISO();
+    const pts = g ? g.pts : [];
+    let from = rangeFrom(ui.wRange);
+    let to = today;
+    if (!from) {
+      from = pts.length ? pts[0].date : today;
+      if (g && g.startDate && g.startDate < from) from = g.startDate;
+      if (g && g.targetDate && g.targetDate > today) to = g.targetDate;
+    }
+    const vis = pts.filter(p => p.date >= from && p.date <= to);
+    const ma = g ? g.ma.filter(p => p.date >= from && p.date <= to) : [];
+    const series = [
+      { name: 'Peso', color: 'var(--c-weight)', type: 'linedots', width: 1.2, opacity: .45, points: vis, fmt: v => `${U.fmt(v, 1)} kg` },
+      { name: 'Promedio 7 días', color: 'var(--c-trend)', type: 'line', width: 3, points: ma, fmt: v => `${U.fmt(v, 2)} kg` },
+    ];
+    const hasPlan = g && g.target != null && g.startDate && g.targetDate && g.start != null;
+    if (hasPlan) {
+      const a = from > g.startDate ? from : g.startDate, b = to < g.targetDate ? to : g.targetDate;
+      const pa = A.planAt(g, a), pb = A.planAt(g, b);
+      if (a < b && pa != null && pb != null)
+        series.push({ name: 'Plan', color: 'var(--c-plan)', type: 'line', dash: '7 6', width: 2, hover: false, points: [{ date: a, v: pa }, { date: b, v: pb }] });
+    }
+    $('#key-plan').hidden = !hasPlan;
+    Charts.time(host, {
+      series, from, to,
+      refLines: g && g.target != null ? [{ v: g.target, label: `Objetivo ${U.fmt(g.target, 1)} kg`, color: 'var(--link)' }] : [],
+      yFmt: v => U.fmt(v, 1),
+      empty: pts.length ? 'No hay pesajes en este rango. Probá con un rango mayor.' : 'Registrá tu peso para ver la evolución.',
+      extraTip: iso => { const v = hasPlan ? A.planAt(g, iso) : null; return v == null ? [] : [{ name: 'Plan', color: 'var(--c-plan)', val: `${U.fmt(v, 1)} kg` }]; },
+      label: vis.length ? `Gráfico de peso: ${vis.length} mediciones entre ${U.fmtDate(vis[0].date)} y ${U.fmtDate(vis[vis.length - 1].date)}, de ${U.fmt(vis[0].v)} a ${U.fmt(vis[vis.length - 1].v)} kg. Usá las flechas para recorrer los valores.` : 'Gráfico de peso sin datos en este rango.',
+    });
+  }
+
+  function renderKpis(s) {
+    const [cur, prev] = A.weeks(s, 2);
+    const goals = s.goals;
+    $('#week-range').textContent = `Del lunes ${U.fmtDate(cur.start)} al domingo ${U.fmtDate(cur.end)}`;
+    const cmp = (a, b, dec, unit) => {
+      if (b == null || a == null) return b == null ? 'Sin datos la semana pasada' : `Semana pasada: ${U.fmt(b, dec)} ${unit}`;
+      const d = a - b;
+      return `Semana pasada: ${U.fmt(b, dec)} ${unit} (${U.signed(d, dec)})`;
+    };
+    const meter = (v, goal, color) => goal ? `<div class="meter" role="img" aria-label="${Math.round(Math.min(100, (v || 0) / goal * 100))} % de la meta"><div style="width:${Math.min(100, (v || 0) / goal * 100)}%;--c:${color}"></div></div>` : '';
+    const cards = [
+      { lbl: 'Pasos por día', c: 'var(--c-steps)', val: cur.stepsAvg != null ? U.fmt(Math.round(cur.stepsAvg), 0) : '—', unit: goals.steps ? `/ ${U.fmt(goals.steps, 0)}` : '',
+        meter: meter(cur.stepsAvg, goals.steps, 'var(--c-steps)'), cmp: cmp(cur.stepsAvg, prev.stepsAvg, 0, 'pasos/día') },
+      { lbl: 'Pesas', c: 'var(--c-weights)', val: U.fmt(cur.wmin, 0), unit: goals.weightsWeek ? `/ ${U.fmt(goals.weightsWeek, 0)} min` : 'min',
+        meter: meter(cur.wmin, goals.weightsWeek, 'var(--c-weights)'), cmp: cmp(cur.wmin, prev.logged ? prev.wmin : null, 0, 'min') },
+      { lbl: 'Karate', c: 'var(--c-karate)', val: U.fmt(cur.kh, 1), unit: goals.karateWeek ? `/ ${U.fmt(goals.karateWeek, 1)} h` : 'h',
+        meter: meter(cur.kh, goals.karateWeek, 'var(--c-karate)'), cmp: cmp(cur.kh, prev.logged ? prev.kh : null, 1, 'h') },
+      { lbl: 'Días registrados', c: 'var(--ink)', val: `${cur.logged}`, unit: `/ ${cur.elapsed}`,
+        meter: meter(cur.logged, cur.elapsed, 'var(--ink)'), cmp: `Racha actual: ${A.streak(s)} días seguidos` },
+    ];
+    $('#kpis').innerHTML = cards.map(k => `<div class="card kpi">
+      <span class="lbl"><span class="dot" style="--c:${k.c}"></span>${esc(k.lbl)}</span>
+      <span class="val">${esc(k.val)}<small>${esc(k.unit)}</small></span>${k.meter}
+      <span class="cmp">${esc(k.cmp)}</span></div>`).join('');
+  }
+
+  function renderBody(s) {
+    const ms = s.measurements;
+    $('#body-chips').innerHTML = BODY.map(b => `<button type="button" class="chip" data-body="${b.k}" aria-pressed="${!!ui.mSeries[b.k]}" style="--c:${b.color}"><span class="dot" style="--c:${b.color}"></span>${b.label}</button>`).join('');
+    const delta = ui.bodyMode !== 'abs';
+    const series = BODY.filter(b => ui.mSeries[b.k]).map(b => {
+      const vals = ms.filter(m => m[b.k] != null);
+      const base = vals.length ? vals[0][b.k] : 0;
+      return {
+        name: b.label, color: b.color, type: 'linedots', width: 2.5,
+        points: vals.map(m => ({ date: m.date, v: delta ? m[b.k] - base : m[b.k] })),
+        fmt: v => delta ? `${U.fmt(base + v, 1)} cm (${U.signed(v, 1)})` : `${U.fmt(v, 1)} cm`,
+      };
+    });
+    const anyData = BODY.some(b => ms.some(m => m[b.k] != null));
+    Charts.time($('#ch-body'), {
+      series, yFmt: v => delta ? U.signed(v, 1).replace('±', '') : U.fmt(v, 0),
+      empty: anyData ? 'Elegí al menos una medida para mostrar.' : 'Registrá cintura, espalda, piernas o brazos para ver su evolución.',
+      label: (delta ? 'Gráfico del cambio de cada medida corporal respecto de su primera medición, en centímetros.' : 'Gráfico de medidas corporales en centímetros.') + ' Usá las flechas para recorrer las fechas.',
+    });
+    $('#body-changes').innerHTML = BODY.map(b => {
+      const vals = ms.filter(m => m[b.k] != null);
+      if (!vals.length) return '';
+      const first = vals[0][b.k], last = vals[vals.length - 1][b.k];
+      return `<li><span class="key"><span class="dot" style="--c:${b.color}"></span>${b.label}</span>
+        <b>${esc(vals.length > 1 ? U.signed(last - first, 1) + ' cm' : U.fmt(last, 1) + ' cm')}</b>
+        <span class="muted">${vals.length > 1 ? `${esc(U.fmt(first, 1))} → ${esc(U.fmt(last, 1))} cm` : 'una sola medición'}</span></li>`;
+    }).join('');
+  }
+
+  function renderActChart(s) {
+    const from = rangeFrom(ui.aRange), today = U.todayISO();
+    const acts = s.activities.filter(a => a.date >= from && a.date <= today);
+    const host = $('#ch-act');
+    const sub = $('#act-sub');
+    if (ui.aMetric === 'steps') {
+      const pts = acts.filter(a => a.steps != null).map(a => ({ date: a.date, v: a.steps }));
+      const avg = pts.map((p, i) => {
+        const d0 = U.addDays(p.date, -6); let sum = 0, n = 0;
+        for (let j = i; j >= 0 && pts[j].date >= d0; j--) { sum += pts[j].v; n++; }
+        return { date: p.date, v: sum / n };
+      });
+      sub.textContent = pts.length ? `Promedio del periodo: ${U.fmt(Math.round(U.mean(pts.map(p => p.v))), 0)} pasos/día` : '';
+      Charts.time(host, {
+        from, to: today, yZero: true, yWidth: 52,
+        series: [
+          { name: 'Pasos', color: 'var(--c-steps)', type: 'bar', points: pts, fmt: v => U.fmt(v, 0) },
+          { name: 'Promedio 7 días', color: 'var(--c-trend)', type: 'line', width: 2.5, points: avg, fmt: v => U.fmt(Math.round(v), 0) },
+        ],
+        refLines: s.goals.steps ? [{ v: s.goals.steps, label: `Meta ${U.fmt(s.goals.steps, 0)}`, color: 'var(--link)' }] : [],
+        yFmt: v => v >= 1000 ? U.fmt(v / 1000, 1) + ' k' : U.fmt(v, 0),
+        empty: 'No hay pasos registrados en este rango.',
+        label: `Gráfico de pasos diarios: ${pts.length} días registrados. Usá las flechas para recorrer los valores.`,
+      });
+      return;
+    }
+    const isW = ui.aMetric === 'weights';
+    const key = isW ? 'weightsMin' : 'karateHours', goal = isW ? s.goals.weightsWeek : s.goals.karateWeek;
+    const unit = isW ? 'min' : 'h', dec = isW ? 0 : 1, color = isW ? 'var(--c-weights)' : 'var(--c-karate)';
+    const byDate = new Map(acts.map(a => [a.date, a]));
+    const pts = [];
+    const curWeek = A.weekStart(today);
+    for (let w = A.weekStart(from); w <= curWeek; w = U.addDays(w, 7)) {
+      let tot = 0, any = false;
+      for (let i = 0; i < 7; i++) { const a = byDate.get(U.addDays(w, i)); if (a) { any = true; tot += a[key] || 0; } }
+      if (any) pts.push({ date: w, v: tot });
+    }
+    sub.textContent = pts.length ? `Total semanal · promedio ${U.fmt(U.mean(pts.map(p => p.v)), dec)} ${unit}/semana` : '';
+    Charts.time(host, {
+      from: A.weekStart(from), to: curWeek, yZero: true, barDays: 7,
+      series: [{ name: isW ? 'Pesas' : 'Karate', color, type: 'bar', points: pts, fmt: v => `${U.fmt(v, dec)} ${unit}` }],
+      refLines: goal ? [{ v: goal, label: `Meta ${U.fmt(goal, dec)} ${unit}`, color: 'var(--link)' }] : [],
+      yFmt: v => U.fmt(v, dec),
+      dateLabel: iso => `Semana del ${U.fmtDate(iso)}${iso === curWeek ? ' (en curso)' : ''}`,
+      empty: `No hay ${isW ? 'pesas' : 'karate'} registrado en este rango.`,
+      label: `Gráfico de ${isW ? 'minutos de pesas' : 'horas de karate'} por semana. Usá las flechas para recorrer las semanas.`,
+    });
+  }
+
+  const THING = { steps: 'pasos', weights: 'pesas', karate: 'karate' };
+  function renderAnalysis(s) {
+    const periods = A.periods(s, Number(ui.segMin));
+    const body = $('#corr-body');
+    if (!periods.length) {
+      body.innerHTML = `<p class="chart-empty" style="height:auto;padding:28px">Necesitás al menos dos mediciones de peso${Number(ui.segMin) > 1 ? ` separadas por ${ui.segMin} días o más` : ''} para analizar la actividad entre ellas.</p>`;
+      $('#periods-table').innerHTML = '';
+      return;
+    }
+    const metric = A.METRICS[ui.scMetric] ? ui.scMetric : 'steps';
+    const M = A.METRICS[metric];
+    const corrs = Object.fromEntries(Object.keys(A.METRICS).map(k => [k, A.correlate(periods, k)]));
+    const c = corrs[metric];
+
+    const items = Object.entries(A.METRICS).map(([k, m]) => {
+      const cr = corrs[k];
+      const r = cr.r;
+      const bar = r == null ? '' : `<span class="rbar" aria-hidden="true"><span style="--c:${m.color};left:${r >= 0 ? 50 : 50 + r * 50}%;width:${Math.abs(r) * 50}%"></span></span>`;
+      return `<button type="button" class="corr-item" data-metric="${k}" aria-pressed="${k === metric}">
+        <span class="key"><span class="dot" style="--c:${m.color}"></span><b>${esc(m.label)}</b></span>
+        <span class="r">${r == null ? '—' : esc((r < 0 ? '−' : '+') + U.fmtFixed(Math.abs(r), 2))} <small>${r == null ? `faltan datos (${cr.n} de 4 periodos)` : `correlación ${esc(A.strength(r))} · ${cr.n} periodos`}</small></span>${bar}</button>`;
+    }).join('');
+
+    let insight = '';
+    if (c.r != null) {
+      insight = `Con ${c.n} periodos, la relación entre ${M.label.toLowerCase()} y el cambio de peso semanal es ${A.strength(c.r)} (r = ${U.fmtFixed(c.r, 2)}).`;
+      if (Math.abs(c.r) >= 0.2) insight += c.r < 0
+        ? ` Los periodos con más ${THING[metric]} coincidieron, en promedio, con bajadas de peso más marcadas o subidas menores.`
+        : ` Los periodos con más ${THING[metric]} coincidieron, en promedio, con subidas mayores o bajadas menores.`;
+    } else insight = `Para calcular la correlación hacen falta al menos 4 periodos con actividad registrada en la mitad de sus días o más (hay ${c.n}).`;
+    let terc = '';
+    if (c.terc) terc = `En el tercio de periodos con más ${THING[metric]} (≈ ${U.fmt(c.terc.hi.x, M.dec)} ${M.short}) el peso cambió ${kgw(c.terc.hi.rate)}; en el tercio con menos (≈ ${U.fmt(c.terc.lo.x, M.dec)} ${M.short}), ${kgw(c.terc.lo.rate)}.`;
+    const excl = c.excluded ? `${c.excluded} ${c.excluded === 1 ? 'periodo quedó' : 'periodos quedaron'} fuera por tener actividad registrada en menos de la mitad de sus días.` : '';
+
+    body.innerHTML = `<div class="analysis-grid">
+      <div>
+        <div class="chart" id="ch-scatter" style="--h:320px"></div>
+        <p class="muted small" style="margin-top:6px">Cada punto es un periodo. Línea punteada: tendencia lineal. Debajo de cero, el peso bajó.</p>
+      </div>
+      <div class="corr">
+        <p class="small muted">Elegí qué actividad comparar con el cambio de peso:</p>
+        ${items}
+        <p class="insight">${esc(insight)}</p>
+        ${terc ? `<p>${esc(terc)}</p>` : ''}
+        ${excl ? `<p class="muted small">${esc(excl)}</p>` : ''}
+      </div></div>`;
+
+    Charts.scatter($('#ch-scatter'), {
+      points: c.sel.map(p => ({
+        x: p[M.key], y: p.rate,
+        tip: `<div class="t">${esc(U.fmtDate(p.from))} → ${esc(U.fmtDate(p.to))}</div>
+          <div>${esc(M.label)}: <b>${esc(U.fmt(p[M.key], M.dec))} ${esc(M.short)}</b></div>
+          <div>Peso: <b>${esc(kgw(p.rate))}</b> (${esc(U.signed(p.dw, 1))} kg en ${p.days} días)</div>`,
+      })),
+      color: M.color, xLabel: M.label, yLabel: 'Cambio de peso (kg/sem)',
+      xFmt: v => metric === 'steps' && Math.abs(v) >= 1000 ? U.fmt(v / 1000, 1) + ' k' : U.fmt(v, M.dec),
+      yFmt: v => U.signed(v, 1).replace('±', ''),
+      empty: 'No hay periodos con suficiente actividad registrada.',
+      label: `Dispersión: ${M.label} frente al cambio de peso semanal en ${c.n} periodos. Usá las flechas para recorrer los puntos.`,
+    });
+
+    const rows = [...periods].reverse();
+    const shown = ui.pAll ? rows : rows.slice(0, 10);
+    $('#periods-table').innerHTML = `<table><thead><tr><th>Periodo</th><th>Días</th><th>Peso</th><th>Cambio</th><th>kg/sem</th><th>Pasos/día</th><th>Pesas</th><th>Karate</th><th>Días con registro</th></tr></thead>
+      <tbody>${shown.map(p => `<tr class="${p.coverage < A.MIN_COVERAGE ? 'low-cov' : ''}">
+        <td>${esc(U.fmtDate(p.from))} → ${esc(U.fmtDate(p.to))}</td><td>${p.days}</td>
+        <td>${esc(U.fmt(p.w0, 1))} → ${esc(U.fmt(p.w1, 1))} kg</td>
+        <td>${esc(U.signed(p.dw, 1))} kg</td><td>${esc(U.signed(p.rate, 2))}</td>
+        <td>${p.stepsPerDay != null ? esc(U.fmt(Math.round(p.stepsPerDay), 0)) : '—'}</td>
+        <td>${esc(U.fmt(p.weightsTotal, 0))} min</td><td>${esc(U.fmt(p.karateTotal, 1))} h</td>
+        <td>${p.logged} de ${p.days}${p.coverage < A.MIN_COVERAGE ? ' <span class="tag">poca info</span>' : ''}</td></tr>`).join('')}</tbody></table>
+      ${rows.length > 10 ? `<div class="table-foot"><span class="muted small">Mostrando ${shown.length} de ${rows.length} periodos</span><button type="button" class="btn sm" data-action="toggle-periods">${ui.pAll ? 'Ver menos' : 'Ver todos'}</button></div>` : ''}`;
+  }
+
+  // ---------------------------------------------------------------- Mediciones
+  function filterByDays(list, f) {
+    if (f === 'all') return list;
+    const from = U.addDays(U.todayISO(), -Number(f));
+    return list.filter(x => x.date >= from);
+  }
+  const actions = (kind, it) => `<td class="acts"><button type="button" class="btn sm ghost" data-edit="${kind}" data-id="${esc(it.id)}" aria-label="Editar registro del ${U.fmtDate(it.date)}">Editar</button><button type="button" class="btn sm ghost danger" data-del="${kind}" data-id="${esc(it.id)}" aria-label="Eliminar registro del ${U.fmtDate(it.date)}">Eliminar</button></td>`;
+  const cell = (v, dec = 1) => v == null ? '' : esc(U.fmt(v, dec));
+
+  function renderMeasurements() {
+    const s = Store.get();
+    const g = A.goal(s);
+    const dir = g && g.dir ? g.dir : -1;
+    const delta = new Map(); let prev = null;
+    for (const m of s.measurements) if (m.weight != null) { delta.set(m.id, prev == null ? null : m.weight - prev); prev = m.weight; }
+    const all = filterByDays([...s.measurements].reverse(), ui.mFilter);
+    const el = $('#m-list');
+    if (!s.measurements.length) { el.innerHTML = '<p class="chart-empty" style="height:auto;padding:28px">Todavía no hay mediciones. Cargá la primera con el formulario.</p>'; return; }
+    if (!all.length) { el.innerHTML = '<p class="muted">No hay mediciones en este rango.</p>'; return; }
+    const rows = all.slice(0, ui.mLimit);
+    el.innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Peso (kg)</th><th>Cambio</th><th>Cintura</th><th>Espalda</th><th>Piernas</th><th>Brazos</th><th>Notas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+      ${rows.map(m => {
+        const d = delta.get(m.id);
+        const cls = d == null || Math.abs(d) < 0.05 ? '' : (d * dir > 0 ? 'up' : 'down');
+        return `<tr><td>${esc(U.fmtDate(m.date))}</td><td><b>${m.weight != null ? esc(U.fmtFixed(m.weight, 1)) : ''}</b></td>
+          <td class="${cls}">${d != null ? esc(U.signed(d, 1)) : ''}</td>
+          <td>${cell(m.waist)}</td><td>${cell(m.back)}</td><td>${cell(m.legs)}</td><td>${cell(m.arms)}</td>
+          <td class="notes">${esc(m.notes || '')}</td>${actions('measurement', m)}</tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="table-foot"><span class="muted small">${rows.length} de ${all.length} mediciones · perímetros en cm</span>
+      ${all.length > rows.length ? '<button type="button" class="btn sm" data-action="more-m">Mostrar más</button>' : ''}</div>`;
+  }
+
+  // ---------------------------------------------------------------- Actividad
+  function renderActivity() {
+    const s = Store.get();
+    renderHeat(s);
+    const weeks = A.weeks(s, 8);
+    $('#weeks-table').innerHTML = `<table><thead><tr><th>Semana</th><th>Pasos/día</th><th>Pesas</th><th>Karate</th><th>Días</th></tr></thead><tbody>
+      ${weeks.map((w, i) => `<tr><td>${i === 0 ? 'Esta semana' : esc(U.fmtShort(w.start) + ' – ' + U.fmtShort(w.end))}</td>
+        <td>${w.stepsAvg != null ? esc(U.fmt(Math.round(w.stepsAvg), 0)) : '—'}</td><td>${esc(U.fmt(w.wmin, 0))} min</td>
+        <td>${esc(U.fmt(w.kh, 1))} h</td><td>${w.logged}/${w.elapsed}</td></tr>`).join('')}</tbody></table>`;
+
+    const el = $('#a-list');
+    const all = filterByDays([...s.activities].reverse(), ui.aFilter);
+    if (!s.activities.length) { el.innerHTML = '<p class="chart-empty" style="height:auto;padding:28px">Todavía no hay actividad registrada. Empezá por el día de hoy.</p>'; return; }
+    if (!all.length) { el.innerHTML = '<p class="muted">No hay registros en este rango.</p>'; return; }
+    const rows = all.slice(0, ui.aLimit);
+    const goal = s.goals.steps;
+    el.innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Pasos</th><th>Pesas (min)</th><th>Karate (h)</th><th>Notas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+      ${rows.map(a => `<tr><td>${esc(U.fmtDate(a.date))} <span class="muted small">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][U.weekday(a.date)]}</span></td>
+        <td>${cell(a.steps, 0)}${goal && a.steps >= goal ? ' <span class="tag">meta</span>' : ''}</td>
+        <td>${cell(a.weightsMin, 0)}</td><td>${cell(a.karateHours, 2)}</td>
+        <td class="notes">${esc(a.notes || '')}</td>${actions('activity', a)}</tr>`).join('')}</tbody></table></div>
+      <div class="table-foot"><span class="muted small">${rows.length} de ${all.length} registros</span>
+      ${all.length > rows.length ? '<button type="button" class="btn sm" data-action="more-a">Mostrar más</button>' : ''}</div>`;
+  }
+
+  function renderHeat(s) {
+    const today = U.todayISO();
+    const goal = s.goals.steps || 10000;
+    const by = new Map(s.activities.map(a => [a.date, a]));
+    const start = U.addDays(A.weekStart(today), -7 * 19);
+    let cells = '', logged = 0, hit = 0;
+    for (let i = 0; i < 140; i++) {
+      const d = U.addDays(start, i);
+      if (d > today) { cells += '<span class="c future"></span>'; continue; }
+      const a = by.get(d);
+      let bg = 'var(--surface2)', label = 'sin registro';
+      if (a) {
+        logged++;
+        const st = a.steps || 0, ratio = Math.min(1, st / goal);
+        if (st >= goal) hit++;
+        bg = `color-mix(in srgb, var(--c-steps) ${Math.round(18 + ratio * 82)}%, var(--surface2))`;
+        label = a.steps != null ? `${U.fmt(a.steps, 0)} pasos` : 'sin pasos';
+        if (a.weightsMin) label += `, ${a.weightsMin} min de pesas`;
+        if (a.karateHours) label += `, ${U.fmt(a.karateHours, 2)} h de karate`;
+      }
+      cells += `<button type="button" tabindex="-1" class="c" data-day="${d}" title="${esc(U.fmtDate(d) + ': ' + label)}" style="background:${bg}"></button>`;
+    }
+    $('#heat').innerHTML = `<p class="sr-only">Mapa de calor de pasos: ${logged} días registrados en las últimas 20 semanas, ${hit} alcanzaron la meta de ${U.fmt(goal, 0)} pasos. El detalle está en el historial.</p>
+      <div class="heat-wrap" aria-hidden="true"><div class="heat-days"><span>L</span><span></span><span>X</span><span></span><span>V</span><span></span><span>D</span></div>
+      <div class="heat">${cells}</div></div>
+      <div class="heat-legend" aria-hidden="true">Menos <i style="background:var(--surface2)"></i>
+        ${[0.25, 0.5, 0.75, 1].map(r => `<i style="background:color-mix(in srgb, var(--c-steps) ${Math.round(18 + r * 82)}%, var(--surface2))"></i>`).join('')}
+        Meta de ${esc(U.fmt(goal, 0))} pasos · ${hit} de ${logged} días registrados la alcanzaron</div>`;
+  }
+
+  // ---------------------------------------------------------------- Objetivos
+  let goalsDirty = false;
+  function fillGoalsForm(force) {
+    if (goalsDirty && !force) return;
+    const s = Store.get(), f = $('#g-form').elements;
+    const p = s.profile, g = s.goals;
+    f.startWeight.value = U.toInput(p.startWeight); f.startDate.value = U.fmtDate(p.startDate);
+    f.targetWeight.value = U.toInput(p.targetWeight); f.targetDate.value = U.fmtDate(p.targetDate);
+    f.height.value = U.toInput(p.height);
+    f.steps.value = U.toInput(g.steps); f.weightsWeek.value = U.toInput(g.weightsWeek); f.karateWeek.value = U.toInput(g.karateWeek);
+    showErrors($('#g-form'), 'g', {});
+    goalsDirty = false;
+  }
+
+  function renderGoals() {
+    const s = Store.get();
+    const g = A.goal(s);
+    const p = s.profile;
+    const el = $('#plan-body');
+    if (p.targetWeight == null || !p.targetDate) {
+      el.innerHTML = '<p class="muted" style="margin-top:8px">Completá el peso objetivo y la fecha para ver el ritmo semanal que implica tu plan.</p>';
+    } else {
+      const start = g && g.start != null ? g.start : null;
+      const startDate = g && g.startDate;
+      const items = [];
+      let warn = '';
+      if (start != null && startDate) {
+        const days = U.diffDays(startDate, p.targetDate), total = p.targetWeight - start;
+        const perWeek = total / days * 7;
+        items.push(['Cambio total', `${U.signed(total, 1)} kg`], ['Duración', `${U.fmt(days / 7, 1)} semanas`], ['Ritmo planificado', kgw(perWeek)]);
+        if (Math.abs(perWeek) > start * 0.01) warn = `El plan implica más del 1 % de tu peso por semana (${U.fmt(Math.abs(perWeek), 2)} kg). Es un ritmo exigente: considerá extender la fecha o consultarlo con un profesional de la salud.`;
+      }
+      if (g && g.neededPerWeek != null) items.push(['Ritmo necesario desde hoy', kgw(g.neededPerWeek)]);
+      if (g && g.daysLeft != null) items.push(['Días restantes', g.daysLeft >= 0 ? String(g.daysLeft) : 'Fecha vencida']);
+      if (p.height) items.push(['IMC con el peso objetivo', U.fmt(p.targetWeight / ((p.height / 100) ** 2), 1)]);
+      el.innerHTML = `<dl class="plan-list">${items.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+        ${warn ? `<p class="warn">${esc(warn)}</p>` : ''}
+        ${start == null ? '<p class="muted small" style="margin-top:10px">Indicá el peso inicial o registrá una medición para calcular el ritmo.</p>' : ''}`;
+    }
+    const upd = s.updatedAt ? new Date(s.updatedAt) : null;
+    $('#data-stats').textContent = `${s.measurements.length} mediciones y ${s.activities.length} registros de actividad guardados` +
+      (upd ? ` · último cambio ${U.fmtDate(U.dateToISO(upd))} ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')}` : '') + '.';
+  }
+
+  function setupGoals() {
+    const form = $('#g-form');
+    form.addEventListener('input', () => { goalsDirty = true; });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validateGoals(readForm(form));
+      showErrors(form, 'g', r.errors);
+      if (!r.ok) return;
+      const g = r.value.goals;
+      for (const k in g) if (g[k] == null) g[k] = 0;
+      Store.setGoals(r.value);
+      goalsDirty = false;
+      fillGoalsForm(true);
+      toast('Objetivos guardados.');
+    });
+    $('#g-fill').addEventListener('click', () => {
+      const w = A.weights(Store.get());
+      if (!w.length) { toast('Todavía no hay mediciones de peso.'); return; }
+      form.elements.startWeight.value = U.toInput(w[0].v);
+      form.elements.startDate.value = U.fmtDate(w[0].date);
+      goalsDirty = true;
+      form.elements.startWeight.focus();
+    });
+  }
+
+  // ---------------------------------------------------------------- Datos: exportar, importar, ejemplo, borrar
+  const stamp = () => U.todayISO();
+  async function importFile(file) {
+    let text;
+    try { text = await file.text(); } catch (e) { toast('No se pudo leer el archivo.'); return; }
+    const mode = await ask({
+      title: 'Importar datos',
+      body: `<p>Archivo: <b>${esc(file.name)}</b></p><p class="muted">Combinar agrega los días nuevos y actualiza los que coinciden por fecha. Reemplazar borra los datos actuales antes de importar.</p>`,
+      buttons: [{ label: 'Cancelar', value: 'cancel' }, { label: 'Reemplazar todo', value: 'replace', kind: 'danger' }, { label: 'Combinar', value: 'merge', kind: 'primary' }],
+    });
+    if (mode === 'cancel') return;
+    let sum;
+    try { sum = Store.importText(text, file.name, mode); }
+    catch (e) {
+      await ask({ title: 'No se pudo importar', body: `<p>${esc(e.message)}</p><p class="muted">Tus datos no se modificaron.</p>`, buttons: [{ label: 'Entendido', value: 'ok', kind: 'primary' }] });
+      return;
+    }
+    fillGoalsForm(true);
+    toast(`Importadas ${sum.measurements} mediciones y ${sum.activities} registros de actividad.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
+    if (sum.skipped.length) {
+      await ask({ title: `${sum.skipped.length} filas omitidas`, buttons: [{ label: 'Entendido', value: 'ok', kind: 'primary' }],
+        body: `<p class="muted">Estas filas tenían datos inválidos y no se importaron:</p><ul class="small">${sum.skipped.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${sum.skipped.length > 12 ? `<p class="small muted">…y ${sum.skipped.length - 12} más.</p>` : ''}` });
+    }
+  }
+
+  const ACTIONS = {
+    'export-json': () => { download(`avance-respaldo-${stamp()}.json`, Store.exportJSON(), 'application/json'); toast('Respaldo JSON descargado.'); },
+    'export-csv-m': () => { download(`avance-mediciones-${stamp()}.csv`, Store.exportCSV('measurement'), 'text/csv;charset=utf-8'); toast('CSV de mediciones descargado.'); },
+    'export-csv-a': () => { download(`avance-actividad-${stamp()}.csv`, Store.exportCSV('activity'), 'text/csv;charset=utf-8'); toast('CSV de actividad descargado.'); },
+    sample: async () => {
+      if (!Store.isEmpty() && !await confirmDlg('¿Cargar datos de ejemplo?', 'Se reemplazarán tus datos actuales por 20 semanas de datos de ejemplo. Podés deshacerlo enseguida o exportar un respaldo antes.', 'Reemplazar', true)) return;
+      const snap = JSON.parse(JSON.stringify(Store.get()));
+      const hadData = !Store.isEmpty();
+      Store.sample();
+      fillGoalsForm(true);
+      if (location.hash !== '#dashboard') location.hash = 'dashboard';
+      toast('Datos de ejemplo cargados.', hadData ? { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } } : {});
+    },
+    clear: async () => {
+      if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad y los objetivos guardados en este navegador.', 'Borrar todo', true)) return;
+      const snap = Store.clear();
+      fillGoalsForm(true);
+      toast('Datos borrados.', { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } });
+    },
+    'more-m': () => { ui.mLimit += 40; renderMeasurements(); },
+    'more-a': () => { ui.aLimit += 40; renderActivity(); },
+    'toggle-periods': () => { ui.pAll = !ui.pAll; renderAnalysis(Store.get()); },
+  };
+
+  // ---------------------------------------------------------------- Eventos globales
+  function bindEvents() {
+    document.addEventListener('click', e => {
+      const t = e.target.closest('button, [data-action]');
+      if (!t) return;
+      if (t.dataset.action && ACTIONS[t.dataset.action]) { ACTIONS[t.dataset.action](); return; }
+      const seg = t.closest('[data-seg]');
+      if (seg && t.dataset.v != null) {
+        ui[seg.dataset.seg] = t.dataset.v;
+        if (seg.dataset.seg === 'mFilter') ui.mLimit = 40;
+        if (seg.dataset.seg === 'aFilter') ui.aLimit = 40;
+        saveUI(); render(); return;
+      }
+      if (t.dataset.body) { ui.mSeries[t.dataset.body] = !ui.mSeries[t.dataset.body]; saveUI(); renderBody(Store.get()); $(`[data-body="${t.dataset.body}"]`).focus(); return; }
+      if (t.dataset.metric) { ui.scMetric = t.dataset.metric; saveUI(); renderAnalysis(Store.get()); $(`[data-metric="${t.dataset.metric}"]`).focus(); return; }
+      if (t.dataset.edit) { (t.dataset.edit === 'measurement' ? mCrud : aCrud).edit(t.dataset.id); return; }
+      if (t.dataset.del) { deleteRecord(t.dataset.del, t.dataset.id); return; }
+      if (t.dataset.day) {
+        const a = Store.get().activities.find(x => x.date === t.dataset.day);
+        if (a) aCrud.edit(a.id);
+        else { aCrud.reset(t.dataset.day); const f = $('#a-form'); f.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); f.elements.steps.focus({ preventScroll: true }); }
+      }
+    });
+    $('#import-file').addEventListener('change', e => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (f) importFile(f);
+    });
+    window.addEventListener('hashchange', () => route(true));
+    window.addEventListener('storage', e => { if (e.key === Store.KEY) { Store.reloadFromStorage(); fillGoalsForm(); } });
+    // Al cambiar de día con la app abierta, refrescar fechas por defecto y la semana actual.
+    let day = U.todayISO();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || U.todayISO() === day) return;
+      day = U.todayISO();
+      if (!mCrud.editId && !$('#m-form').elements.weight.value) mCrud.reset();
+      if (!aCrud.editId && !$('#a-form').elements.steps.value) aCrud.reset();
+      render();
+    });
+  }
+
+  // ---------------------------------------------------------------- Inicio
+  /** En móvil, las tablas .stack muestran cada celda con el nombre de su columna. */
+  function labelStackedTables() {
+    const run = () => {
+      for (const c of $$('.stack td:not([data-l])')) {
+        let i = 0, p = c;
+        while ((p = p.previousElementSibling)) i += p.colSpan;
+        const h = c.closest('table').rows[0].cells[i];
+        c.dataset.l = h ? h.textContent : '';
+      }
+    };
+    new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
+    run();
+  }
+
+  function init() {
+    labelStackedTables();
+    Store.load();
+    setupDateFields();
+    mCrud = makeCrud('measurement', 'm', { newTitle: 'Nueva medición', save: 'Guardar medición', one: 'medición', saved: 'Medición guardada.' });
+    aCrud = makeCrud('activity', 'a', { newTitle: 'Nuevo registro', save: 'Guardar actividad', one: 'actividad', saved: 'Actividad guardada.' });
+    mCrud.reset(); aCrud.reset();
+    setupGoals();
+    bindEvents();
+    Store.subscribe(() => render());
+    fillGoalsForm(true);
+    route(false);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker no registrado', err));
+  }
+  init();
+})();
