@@ -88,6 +88,44 @@
     steps: { key: 'stepsPerDay', label: 'Pasos por día', short: 'pasos/día', dec: 0, color: 'var(--c-steps)' },
     weights: { key: 'weightsPerWeek', label: 'Pesas por semana', short: 'min/sem', dec: 0, color: 'var(--c-weights)' },
     karate: { key: 'karatePerWeek', label: 'Karate por semana', short: 'h/sem', dec: 1, color: 'var(--c-karate)' },
+    // El ayuno no depende del registro diario de actividad: cuenta desde el primer ayuno registrado.
+    fasting: { key: 'fastingPerWeek', label: 'Ayuno por semana', short: 'h/sem', dec: 0, color: 'var(--c-fast)', ownCoverage: true },
+  };
+
+  // ---------- Ayunos ----------
+  A.fastRange = (f, now = Date.now()) => [U.dtMs(f.start), f.end ? U.dtMs(f.end) : now];
+  A.fastHours = (f, now = Date.now()) => { const [a, b] = A.fastRange(f, now); return Math.max(0, (b - a) / 36e5); };
+  A.fastHit = f => !!f.end && A.fastHours(f) >= f.targetH - 1e-9;
+  const dayStartMs = iso => U.isoToDate(iso).getTime();
+  /** Horas de ayuno dentro de [desde 00:00, hasta 00:00). */
+  A.fastHoursBetween = (s, fromISO, toISO, now = Date.now()) => {
+    const a = dayStartMs(fromISO), b = dayStartMs(toISO);
+    let h = 0;
+    for (const f of s.fasts) {
+      const [x, y] = A.fastRange(f, now);
+      const lo = Math.max(a, x), hi = Math.min(b, y);
+      if (hi > lo) h += (hi - lo) / 36e5;
+    }
+    return h;
+  };
+  /** Días seguidos (por fecha de fin, hasta hoy o ayer) con al menos un ayuno que cumplió su meta. */
+  A.fastStreak = s => {
+    const set = new Set(s.fasts.filter(A.fastHit).map(f => f.end.slice(0, 10)));
+    let d = U.todayISO();
+    if (!set.has(d)) d = U.addDays(d, -1);
+    let n = 0;
+    while (set.has(d)) { n++; d = U.addDays(d, -1); }
+    return n;
+  };
+  /** Ayunos terminados en los últimos `days` días (por fecha de fin). */
+  A.fastStats = (s, days = 30) => {
+    const from = U.addDays(U.todayISO(), -(days - 1));
+    const done = s.fasts.filter(f => f.end && f.end.slice(0, 10) >= from);
+    const hrs = done.map(f => A.fastHours(f));
+    return {
+      days, list: done, count: done.length, avg: U.mean(hrs), longest: hrs.length ? Math.max(...hrs) : null,
+      total: hrs.reduce((a, b) => a + b, 0), hit: done.filter(A.fastHit).length, streak: A.fastStreak(s),
+    };
   };
 
   /**
@@ -99,6 +137,9 @@
     const pts = A.weights(s);
     if (pts.length < 2) return [];
     const act = new Map(s.activities.map(a => [a.date, a]));
+    const fasts = s.fasts || [];
+    const firstFast = fasts.length ? fasts[0].start.slice(0, 10) : null;
+    const now = Date.now();
     const out = [];
     let i = 0;
     while (i < pts.length - 1) {
@@ -121,7 +162,10 @@
         stepsPerDay: stepsDays ? steps / stepsDays : null,
         weightsPerWeek: logged ? wmin / logged * 7 : null,
         karatePerWeek: logged ? kh / logged * 7 : null,
+        fastTotal: firstFast && a.date >= firstFast ? A.fastHoursBetween(s, a.date, b.date, now) : null,
       });
+      const last = out[out.length - 1];
+      last.fastingPerWeek = last.fastTotal != null ? last.fastTotal / days * 7 : null;
       i = j;
     }
     return out;
@@ -129,8 +173,8 @@
 
   A.MIN_COVERAGE = 0.5;
   A.correlate = (periods, metric) => {
-    const k = A.METRICS[metric].key;
-    const sel = periods.filter(p => p.coverage >= A.MIN_COVERAGE && p[k] != null);
+    const M = A.METRICS[metric], k = M.key;
+    const sel = periods.filter(p => (M.ownCoverage || p.coverage >= A.MIN_COVERAGE) && p[k] != null);
     const n = sel.length;
     const r = n >= 4 ? U.pearson(sel.map(p => p[k]), sel.map(p => p.rate)) : null;
     let terc = null;

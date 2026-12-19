@@ -32,6 +32,42 @@
     return `${y}-${pad(mo)}-${pad(d)}`;
   };
 
+  // ---------- Fecha y hora (ayunos) ----------
+  // Se guardan como 'AAAA-MM-DDTHH:MM' o 'AAAA-MM-DDTHH:MM:SS', en hora local.
+  /** Acepta H:MM, HH:MM, HH.MM o 20h30. Devuelve 'HH:MM' o null. */
+  U.parseTime = s => {
+    const m = String(s == null ? '' : s).trim().match(/^(\d{1,2})[:.h](\d{2})$/);
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return `${pad(+m[1])}:${m[2]}`;
+  };
+  /** Acepta 'DD/MM/AAAA HH:MM' o 'AAAA-MM-DDTHH:MM(:SS)'. Devuelve el formato interno o null. */
+  U.parseDT = s => {
+    const m = String(s == null ? '' : s).trim().match(/^(\S+?)[ T](\d{1,2}[:.h]\d{2})(?::(\d{2}))?$/);
+    if (!m) return null;
+    const d = U.parseDMY(m[1]), t = U.parseTime(m[2]);
+    if (!d || !t || (m[3] != null && +m[3] > 59)) return null;
+    return `${d}T${t}${m[3] != null ? ':' + m[3] : ''}`;
+  };
+  U.dtToDate = s => {
+    const [d, t] = s.split('T'); const [y, mo, da] = d.split('-').map(Number); const [h, mi, se] = t.split(':').map(Number);
+    return new Date(y, mo - 1, da, h, mi, se || 0);
+  };
+  U.dtMs = s => U.dtToDate(s).getTime();
+  U.dateToDT = d => `${U.dateToISO(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  U.fmtTime = s => s.slice(11, 16);
+  U.fmtDT = s => s ? `${U.fmtDate(s.slice(0, 10))} ${U.fmtTime(s)}` : '';
+  /** Duración en horas → "16 h 05 min", "45 min". */
+  U.fmtDur = h => {
+    if (h == null || Number.isNaN(h)) return '—';
+    const tot = Math.max(0, Math.floor(h * 60 + 1e-6)), hh = Math.floor(tot / 60), mm = tot % 60;
+    return hh ? `${hh} h ${pad(mm)} min` : `${mm} min`;
+  };
+  /** Milisegundos → "HH:MM:SS" (las horas pueden pasar de 24). */
+  U.fmtClock = ms => {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    return `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+  };
+
   // ---------- Números ----------
   /** Interpreta "82,5", "82.5", "8.500" (miles) o números. null si vacío, NaN si inválido. */
   U.parseNum = v => {

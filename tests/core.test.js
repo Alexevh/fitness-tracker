@@ -83,3 +83,88 @@ test('análisis: tendencia, objetivo y periodos', () => {
   assert.ok(c.n >= 4 && c.r >= -1 && c.r <= 1);
   assert.equal(A.weeks(s, 2).length, 2);
 });
+
+test('fecha y hora de ayunos', () => {
+  assert.equal(U.parseTime('7:05'), '07:05');
+  assert.equal(U.parseTime('20h30'), '20:30');
+  assert.equal(U.parseTime('24:00'), null);
+  assert.equal(U.parseDT('17/12/2026 20:30'), '2026-12-17T20:30');
+  assert.equal(U.parseDT('2026-12-17T20:30:15'), '2026-12-17T20:30:15');
+  assert.equal(U.parseDT('17/12/2026'), null);
+  assert.equal(U.fmtDT('2026-12-17T20:30:15'), '17/12/2026 20:30');
+  assert.equal(U.fmtDur(16.5), '16 h 30 min');
+  assert.equal(U.fmtDur(0.75), '45 min');
+  assert.equal(U.fmtClock((25 * 3600 + 61) * 1000), '25:01:01');
+});
+
+test('ayunos: validación, en curso, superposición, export/import y análisis', () => {
+  Store.clear();
+  const now = Date.now();
+  const ago = h => U.dateToDT(new Date(now - h * 36e5)).slice(0, 16); // hace h horas, sin segundos
+  const parts = (k, dt) => ({ [k + 'Date']: U.fmtDate(dt.slice(0, 10)), [k + 'Time']: U.fmtTime(dt) });
+  const v = (raw, o = {}) => Store.validateFast(raw, { now, ...o });
+  const S = ago(40), E = ago(23.75); // 16 h 15 min
+  const ok = v({ ...parts('start', S), ...parts('end', E), targetH: '16' });
+  assert.ok(ok.ok, JSON.stringify(ok.errors));
+  assert.equal(ok.value.start, S);
+  assert.ok(v({ ...parts('start', S), targetH: '16' }).errors.endDate, 'sin fin requiere allowOpen');
+  assert.ok(v({ ...parts('start', S), targetH: '16' }, { allowOpen: true }).ok);
+  assert.ok(v({ ...parts('start', S), ...parts('end', ago(41)), targetH: '16' }).errors.endDate, 'fin antes del inicio');
+  assert.ok(v({ ...parts('start', S), startTime: '25:00', ...parts('end', E), targetH: '16' }).errors.startTime);
+  assert.ok(v({ ...parts('start', ago(200)), ...parts('end', E), targetH: '16' }).errors.endDate, 'más de 7 días');
+  assert.ok(v({ ...parts('start', ago(200)), targetH: '16' }, { allowOpen: true }).errors.startDate, 'en curso hace más de 7 días');
+  assert.ok(v({ ...parts('start', ago(-2)), targetH: '16' }, { allowOpen: true }).errors.startDate, 'inicio futuro');
+  assert.ok(v({ ...parts('start', S), ...parts('end', ago(-2)), targetH: '16' }).errors.endDate, 'fin futuro');
+  assert.ok(v({ ...parts('start', S), ...parts('end', E), targetH: '0' }).errors.targetH);
+  assert.equal(U.parseTime('7:05'), '07:05');
+
+  const f1 = Store.saveFast(ok.value);
+  const over = v({ ...parts('start', ago(30)), ...parts('end', ago(26)), targetH: '12' });
+  assert.ok(over.errors._form && over.errors._dupId === f1.id, 'se superpone');
+  const open = v({ start: ago(3), targetH: '14' }, { allowOpen: true });
+  assert.ok(open.ok, JSON.stringify(open.errors));
+  Store.saveFast(open.value);
+  const open2 = v({ start: ago(1), targetH: '14' }, { allowOpen: true });
+  assert.ok(open2.errors._form, 'solo un ayuno en curso');
+  assert.equal(Store.activeFast().targetH, 14);
+  assert.ok(Math.abs(A.fastHours(f1) - 16.25) < 1e-9);
+  assert.ok(A.fastHit(f1));
+
+  const csv = Store.exportCSV('fast');
+  assert.match(csv, /inicio;fin;horas;meta_h;notas/);
+  assert.ok(csv.includes(`${U.fmtDT(S)};${U.fmtDT(E)};16,25;16;`));
+  assert.ok(csv.includes(`${U.fmtDT(open.value.start)};;;14;`));
+  const json = Store.exportJSON();
+  Store.clear();
+  const r1 = Store.importText(csv, 'ayunos.csv', 'merge');
+  assert.equal(r1.fasts, 2, JSON.stringify(r1.skipped));
+  assert.equal(Store.get().fasts.filter(f => !f.end).length, 1);
+  Store.clear();
+  const r2 = Store.importText(json, 'r.json', 'replace');
+  assert.equal(r2.fasts, 2);
+  // Al combinar otro ayuno abierto (más antiguo) queda en curso solo el más reciente.
+  Store.importText(`inicio;fin;meta_h\n${U.fmtDT(ago(60))};;16`, 'b.csv', 'merge');
+  assert.equal(Store.get().fasts.filter(f => !f.end).length, 1);
+  assert.equal(Store.activeFast().start, open.value.start);
+
+  const p = Store.get();
+  const fromISO = S.slice(0, 10), toISO = U.addDays(U.todayISO(), 1);
+  assert.ok(A.fastHoursBetween(p, fromISO, toISO) >= 16.25 + 2.9);
+
+  const removed = Store.removeFast(f1.id);
+  assert.ok(Store.restoreFast(removed));
+});
+
+test('ayunos en los datos de ejemplo y en el análisis por periodos', () => {
+  Store.sample();
+  const s = Store.get();
+  assert.ok(s.fasts.length > 20);
+  assert.ok(Store.activeFast(), 'el ejemplo trae un ayuno en curso');
+  const st = A.fastStats(s, 30);
+  assert.ok(st.count > 5 && st.avg > 12 && st.hit <= st.count);
+  const p7 = A.periods(s, 7);
+  assert.ok(p7.some(p => p.fastingPerWeek > 0));
+  assert.ok(p7.some(p => p.fastingPerWeek == null), 'periodos previos al primer ayuno');
+  const c = A.correlate(p7, 'fasting');
+  assert.ok(c.n >= 4 && c.r != null);
+});

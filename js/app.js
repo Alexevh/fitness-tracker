@@ -10,11 +10,12 @@
   // ---------------------------------------------------------------- Preferencias de interfaz
   const UI_KEY = 'avance.ui.v1';
   const ui = { wRange: '3m', aRange: '3m', aMetric: 'steps', segMin: '7', scMetric: 'steps', mFilter: 'all', aFilter: '90',
-    bodyMode: 'delta', mSeries: { waist: true, back: true, legs: true, arms: true }, mLimit: 40, aLimit: 40, pAll: false };
+    bodyMode: 'delta', mSeries: { waist: true, back: true, legs: true, arms: true }, mLimit: 40, aLimit: 40, pAll: false,
+    fRange: '30', fFilter: '90', fTarget: null, fLimit: 40 };
   try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) { /* sin preferencias */ }
-  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, pAll: false })); } catch (e) { /* ignorar */ } };
+  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false })); } catch (e) { /* ignorar */ } };
 
-  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', objetivos: 'Objetivos' };
+  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', objetivos: 'Objetivos' };
   const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182 };
   const rangeFrom = k => RANGE_DAYS[k] ? U.addDays(U.todayISO(), -RANGE_DAYS[k]) : null;
   const BODY = [
@@ -97,14 +98,14 @@
       if (msg) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', p.id); first = first || el; }
       else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
     }
+    const fe = $(`#${prefix}-form-err`);
+    fe.hidden = !errors._form; fe.textContent = errors._form || '';
     if (errors._dupId && onDup) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Editar ese registro';
       b.addEventListener('click', () => onDup(errors._dupId));
-      $(`#${prefix}-date-err`).append(' ', b);
+      ($(`#${prefix}-date-err`) || fe).append(' ', b);
     }
-    const fe = $(`#${prefix}-form-err`);
-    fe.hidden = !errors._form; fe.textContent = errors._form || '';
     if (first) first.focus();
     else if (errors._form) { const el = [...form.elements].find(x => x.name && x.name !== 'date'); if (el) el.focus(); }
   }
@@ -183,7 +184,7 @@
     ui.route = r;
     for (const v of $$('.view')) v.hidden = v.dataset.view !== r;
     for (const a of $$('[data-route]')) { if (a.dataset.route === r) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-    document.title = `${ROUTES[r]} · Avance`;
+    setTitle();
     if (r === 'objetivos') fillGoalsForm();
     render();
     if (focus) { const h = $(`#h-${r}`); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
@@ -201,6 +202,7 @@
     if (r === 'dashboard') renderDashboard();
     else if (r === 'mediciones') renderMeasurements();
     else if (r === 'actividad') renderActivity();
+    else if (r === 'ayuno') renderFasting();
     else if (r === 'objetivos') renderGoals();
   }
 
@@ -319,11 +321,27 @@
         meter: meter(cur.kh, goals.karateWeek, 'var(--c-karate)'), cmp: cmp(cur.kh, prev.logged ? prev.kh : null, 1, 'h') },
       { lbl: 'Días registrados', c: 'var(--ink)', val: `${cur.logged}`, unit: `/ ${cur.elapsed}`,
         meter: meter(cur.logged, cur.elapsed, 'var(--ink)'), cmp: `Racha actual: ${A.streak(s)} días seguidos` },
+      fastKpi(s, cur, meter),
     ];
     $('#kpis').innerHTML = cards.map(k => `<div class="card kpi">
       <span class="lbl"><span class="dot" style="--c:${k.c}"></span>${esc(k.lbl)}</span>
       <span class="val">${esc(k.val)}<small>${esc(k.unit)}</small></span>${k.meter}
       <span class="cmp">${esc(k.cmp)}</span></div>`).join('');
+  }
+
+  function fastKpi(s, cur, meter) {
+    const f = Store.activeFast();
+    const base = { lbl: 'Ayuno', c: 'var(--c-fast)' };
+    if (f) {
+      const h = A.fastHours(f);
+      return { ...base, val: hhmm(h), unit: `h / ${U.fmt(f.targetH, 1)} h`, meter: meter(h, f.targetH, 'var(--c-fast)'),
+        cmp: h >= f.targetH ? 'Meta cumplida: podés terminarlo en Ayuno' : `En curso desde ${when(f.start)}` };
+    }
+    const week = s.fasts.filter(x => x.end && x.end.slice(0, 10) >= cur.start);
+    const hit = week.filter(A.fastHit).length;
+    return { ...base, val: String(week.length), unit: week.length === 1 ? 'ayuno' : 'ayunos', meter: '',
+      cmp: week.length ? `Promedio ${U.fmtDur(U.mean(week.map(x => A.fastHours(x))))} · ${hit} con la meta`
+        : s.fasts.length ? 'Ninguno terminado esta semana' : 'Empezá uno desde la sección Ayuno' };
   }
 
   function renderBody(s) {
@@ -404,7 +422,7 @@
     });
   }
 
-  const THING = { steps: 'pasos', weights: 'pesas', karate: 'karate' };
+  const THING = { steps: 'pasos', weights: 'pesas', karate: 'karate', fasting: 'ayuno' };
   function renderAnalysis(s) {
     const periods = A.periods(s, Number(ui.segMin));
     const body = $('#corr-body');
@@ -433,10 +451,14 @@
       if (Math.abs(c.r) >= 0.2) insight += c.r < 0
         ? ` Los periodos con más ${THING[metric]} coincidieron, en promedio, con bajadas de peso más marcadas o subidas menores.`
         : ` Los periodos con más ${THING[metric]} coincidieron, en promedio, con subidas mayores o bajadas menores.`;
-    } else insight = `Para calcular la correlación hacen falta al menos 4 periodos con actividad registrada en la mitad de sus días o más (hay ${c.n}).`;
+    } else insight = M.ownCoverage
+      ? `Para calcular la correlación hacen falta al menos 4 periodos desde tu primer ayuno registrado (hay ${c.n}).`
+      : `Para calcular la correlación hacen falta al menos 4 periodos con actividad registrada en la mitad de sus días o más (hay ${c.n}).`;
     let terc = '';
     if (c.terc) terc = `En el tercio de periodos con más ${THING[metric]} (≈ ${U.fmt(c.terc.hi.x, M.dec)} ${M.short}) el peso cambió ${kgw(c.terc.hi.rate)}; en el tercio con menos (≈ ${U.fmt(c.terc.lo.x, M.dec)} ${M.short}), ${kgw(c.terc.lo.rate)}.`;
-    const excl = c.excluded ? `${c.excluded} ${c.excluded === 1 ? 'periodo quedó' : 'periodos quedaron'} fuera por tener actividad registrada en menos de la mitad de sus días.` : '';
+    const excl = !c.excluded ? '' : M.ownCoverage
+      ? `${c.excluded} ${c.excluded === 1 ? 'periodo quedó' : 'periodos quedaron'} fuera por ser anteriores a tu primer ayuno registrado.`
+      : `${c.excluded} ${c.excluded === 1 ? 'periodo quedó' : 'periodos quedaron'} fuera por tener actividad registrada en menos de la mitad de sus días.`;
 
     body.innerHTML = `<div class="analysis-grid">
       <div>
@@ -467,13 +489,14 @@
 
     const rows = [...periods].reverse();
     const shown = ui.pAll ? rows : rows.slice(0, 10);
-    $('#periods-table').innerHTML = `<table><thead><tr><th>Periodo</th><th>Días</th><th>Peso</th><th>Cambio</th><th>kg/sem</th><th>Pasos/día</th><th>Pesas</th><th>Karate</th><th>Días con registro</th></tr></thead>
+    $('#periods-table').innerHTML = `<table><thead><tr><th>Periodo</th><th>Días</th><th>Peso</th><th>Cambio</th><th>kg/sem</th><th>Pasos/día</th><th>Pesas</th><th>Karate</th><th>Ayuno</th><th>Días con registro</th></tr></thead>
       <tbody>${shown.map(p => `<tr class="${p.coverage < A.MIN_COVERAGE ? 'low-cov' : ''}">
         <td>${esc(U.fmtDate(p.from))} → ${esc(U.fmtDate(p.to))}</td><td>${p.days}</td>
         <td>${esc(U.fmt(p.w0, 1))} → ${esc(U.fmt(p.w1, 1))} kg</td>
         <td>${esc(U.signed(p.dw, 1))} kg</td><td>${esc(U.signed(p.rate, 2))}</td>
         <td>${p.stepsPerDay != null ? esc(U.fmt(Math.round(p.stepsPerDay), 0)) : '—'}</td>
         <td>${esc(U.fmt(p.weightsTotal, 0))} min</td><td>${esc(U.fmt(p.karateTotal, 1))} h</td>
+        <td>${p.fastTotal != null ? esc(U.fmt(p.fastTotal, 0)) + ' h' : '—'}</td>
         <td>${p.logged} de ${p.days}${p.coverage < A.MIN_COVERAGE ? ' <span class="tag">poca info</span>' : ''}</td></tr>`).join('')}</tbody></table>
       ${rows.length > 10 ? `<div class="table-foot"><span class="muted small">Mostrando ${shown.length} de ${rows.length} periodos</span><button type="button" class="btn sm" data-action="toggle-periods">${ui.pAll ? 'Ver menos' : 'Ver todos'}</button></div>` : ''}`;
   }
@@ -566,6 +589,282 @@
         Meta de ${esc(U.fmt(goal, 0))} pasos · ${hit} de ${logged} días registrados la alcanzaron</div>`;
   }
 
+  // ---------------------------------------------------------------- Ayuno
+  const WD = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+  /** "hoy 20:30", "ayer 20:30", "mañana 12:30" o "mié 17/12 20:30". */
+  function when(dt) {
+    const d = dt.slice(0, 10), t = U.fmtTime(dt), diff = U.diffDays(U.todayISO(), d);
+    if (diff === 0) return `hoy ${t}`;
+    if (diff === -1) return `ayer ${t}`;
+    if (diff === 1) return `mañana ${t}`;
+    return `${WD[U.weekday(d)]} ${U.fmtShort(d)} ${t}`;
+  }
+  const hhmm = h => { const m = Math.floor(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+  const PRESETS = [12, 14, 16, 18, 20, 24, 36];
+  const fastTarget = () => { const t = Number(ui.fTarget); return t > 0 ? t : (Store.get().goals.fastH || 16); };
+  const ringSvg = (pct, done) => `<svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="bg" cx="60" cy="60" r="52"/>${pct == null ? '' : `
+      <circle class="fg${done ? ' done' : ''}" id="fast-ring" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - Math.min(100, pct)}" transform="rotate(-90 60 60)"/>`}</svg>`;
+  const notifyBtn = () => {
+    if (!('Notification' in window)) return '';
+    if (Notification.permission === 'default') return '<button type="button" class="btn ghost sm" data-action="fast-notify">Avisarme al cumplir la meta</button>';
+    if (Notification.permission === 'granted') return '<p class="muted small">Te avisamos al cumplir la meta mientras la app esté abierta, aunque sea en otra pestaña.</p>';
+    return '';
+  };
+
+  function renderFasting() {
+    const s = Store.get();
+    renderFastNow();
+    renderFastStats(s);
+    renderFastList(s);
+  }
+
+  function renderFastNow() {
+    const s = Store.get(), f = Store.activeFast(), el = $('#fast-now');
+    if (f) {
+      const h = A.fastHours(f), pct = h / f.targetH * 100, done = h >= f.targetH;
+      const goalAt = U.dateToDT(new Date(U.dtMs(f.start) + f.targetH * 36e5));
+      const opts = [...new Set([...PRESETS, f.targetH])].sort((a, b) => a - b);
+      el.innerHTML = `<div class="ring-wrap" role="progressbar" id="fast-pb" aria-label="Progreso del ayuno" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(pct))}" aria-valuetext="${esc(U.fmtDur(h))} de ${esc(U.fmt(f.targetH, 1))} h">
+          ${ringSvg(pct, done)}
+          <div class="ring-in"><span class="lab">${done ? 'Meta cumplida' : 'En ayuno'}</span>
+            <span class="clock" id="fast-clock">${U.fmtClock(Date.now() - U.dtMs(f.start))}</span>
+            <span class="sub" id="fast-pct">de ${esc(U.fmt(f.targetH, 1))} h · ${Math.floor(pct)} %</span></div>
+        </div>
+        <dl class="fast-facts">
+          <div><dt>Empezó</dt><dd>${esc(when(f.start))}</dd></div>
+          <div><dt>Meta a las</dt><dd>${esc(when(goalAt))}</dd></div>
+          <div><dt id="fast-left-lab">${done ? 'Superada por' : 'Falta'}</dt><dd id="fast-left">${esc(U.fmtDur(Math.abs(f.targetH - h)))}</dd></div>
+        </dl>
+        <div class="fast-actions"><button type="button" class="btn fast big" data-action="fast-end">Terminar ayuno</button></div>
+        <div class="fast-target"><span class="lab" id="lab-fset">Meta de este ayuno</span>
+          <div class="seg" role="group" aria-labelledby="lab-fset">${opts.map(o => `<button type="button" data-fast-set="${o}" aria-pressed="${o === f.targetH}">${esc(U.fmt(o, 1))} h</button>`).join('')}</div></div>
+        <div class="fast-actions">
+          <button type="button" class="btn ghost sm" data-action="fast-edit">Corregir inicio</button>
+          <button type="button" class="btn ghost sm danger" data-action="fast-discard">Descartar</button>
+        </div>${notifyBtn()}`;
+      return;
+    }
+    const target = fastTarget();
+    const opts = [...new Set([...PRESETS, target, s.goals.fastH || 16])].sort((a, b) => a - b);
+    const last = [...s.fasts].reverse().find(x => x.end);
+    const center = last
+      ? `<span class="lab">Desde tu último ayuno</span><span class="clock" id="fast-clock" style="font-size:clamp(28px,7vw,38px)">${esc(hhmm((Date.now() - U.dtMs(last.end)) / 36e5))} h</span>
+         <span class="sub">Duró ${esc(U.fmtDur(A.fastHours(last)))} · terminó ${esc(when(last.end))}</span>`
+      : '<span class="lab">Sin ayunos todavía</span><span class="clock" style="font-size:clamp(26px,6vw,34px)">Listo</span><span class="sub">Elegí una meta y empezá</span>';
+    el.innerHTML = `<div class="ring-wrap">${ringSvg(null)}<div class="ring-in">${center}</div></div>
+      <div class="fast-target"><span class="lab" id="lab-ftarget">Meta del próximo ayuno</span>
+        <div class="seg" role="group" aria-labelledby="lab-ftarget">${opts.map(o => `<button type="button" data-fast-target="${o}" aria-pressed="${o === target}">${esc(U.fmt(o, 1))} h</button>`).join('')}</div></div>
+      <div class="fast-actions"><button type="button" class="btn fast big" data-action="fast-start">Empezar ayuno ahora</button></div>
+      <div class="fast-actions"><button type="button" class="btn ghost sm" data-action="fast-earlier">Ya empecé antes…</button></div>`;
+  }
+
+  /** Actualiza solo los textos del cronómetro, para no perder el foco de los botones. */
+  let liveDone = null;
+  function updateFastLive() {
+    const f = Store.activeFast();
+    if (!$('#fast-clock') && !f) return;
+    if (f) {
+      if (!$('#fast-pb')) { renderFastNow(); return; }
+      const ms = Date.now() - U.dtMs(f.start), h = ms / 36e5, pct = h / f.targetH * 100, done = h >= f.targetH;
+      if (liveDone !== null && liveDone !== done) { liveDone = done; rerenderKeepFocus(renderFastNow); return; }
+      liveDone = done;
+      $('#fast-clock').textContent = U.fmtClock(ms);
+      $('#fast-pct').textContent = `de ${U.fmt(f.targetH, 1)} h · ${Math.floor(pct)} %`;
+      $('#fast-left').textContent = U.fmtDur(Math.abs(f.targetH - h));
+      $('#fast-ring').setAttribute('stroke-dashoffset', String(100 - Math.min(100, pct)));
+      const pb = $('#fast-pb');
+      pb.setAttribute('aria-valuenow', String(Math.min(100, Math.round(pct))));
+      pb.setAttribute('aria-valuetext', `${U.fmtDur(h)} de ${U.fmt(f.targetH, 1)} h`);
+    } else if ($('#fast-pb')) renderFastNow();
+    else {
+      const last = [...Store.get().fasts].reverse().find(x => x.end);
+      if (last) $('#fast-clock').textContent = `${hhmm((Date.now() - U.dtMs(last.end)) / 36e5)} h`;
+    }
+  }
+  function rerenderKeepFocus(fn) {
+    const a = document.activeElement, key = a && a.dataset ? (a.dataset.action || a.dataset.fastSet || a.dataset.fastTarget) : null;
+    fn();
+    if (key) { const b = $(`[data-action="${key}"], [data-fast-set="${key}"], [data-fast-target="${key}"]`); if (b) b.focus(); }
+  }
+
+  function renderFastStats(s) {
+    const days = Number(ui.fRange) || 30;
+    const st = A.fastStats(s, days);
+    const items = [
+      ['Ayunos terminados', String(st.count)],
+      ['Duración promedio', st.count ? U.fmtDur(st.avg) : '—'],
+      ['El más largo', st.count ? U.fmtDur(st.longest) : '—'],
+      ['Metas cumplidas', st.count ? `${st.hit} de ${st.count}` : '—'],
+      ['Racha con meta', `${st.streak} ${st.streak === 1 ? 'día' : 'días'}`],
+      ['Horas en total', `${U.fmt(st.total, 0)} h`],
+    ];
+    $('#fast-stats').innerHTML = items.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const today = U.todayISO(), from = U.addDays(today, -(days - 1));
+    const by = new Map();
+    for (const f of st.list) { const d = f.end.slice(0, 10); by.set(d, (by.get(d) || 0) + A.fastHours(f)); }
+    const pts = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, v]) => ({ date, v }));
+    const goal = s.goals.fastH;
+    Charts.time($('#ch-fast'), {
+      from, to: today, yZero: true,
+      series: [{ name: 'Ayuno', color: 'var(--c-fast)', type: 'bar', points: pts, fmt: v => U.fmtDur(v) }],
+      refLines: goal ? [{ v: goal, label: `Meta ${U.fmt(goal, 1)} h`, color: 'var(--link)' }] : [],
+      yFmt: v => U.fmt(v, 0),
+      empty: s.fasts.length ? 'No terminaste ayunos en este periodo.' : 'Cuando termines tu primer ayuno lo vas a ver acá.',
+      label: `Gráfico de horas de ayuno por día en los últimos ${days} días: ${st.count} ayunos. Usá las flechas para recorrer los valores.`,
+    });
+  }
+
+  function renderFastList(s) {
+    const el = $('#f-list');
+    if (!s.fasts.length) { el.innerHTML = '<p class="chart-empty" style="height:auto;padding:28px">Todavía no registraste ayunos. Empezá uno con el botón de arriba o cargá uno pasado con el formulario.</p>'; return; }
+    const from = ui.fFilter === 'all' ? '' : U.addDays(U.todayISO(), -Number(ui.fFilter));
+    const all = [...s.fasts].reverse().filter(f => f.start.slice(0, 10) >= from || !f.end);
+    if (!all.length) { el.innerHTML = '<p class="muted">No hay ayunos en este rango.</p>'; return; }
+    const rows = all.slice(0, ui.fLimit);
+    el.innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Inicio</th><th>Fin</th><th>Duración</th><th>Meta</th><th>Estado</th><th>Notas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+      ${rows.map(f => {
+        const h = A.fastHours(f);
+        const state = !f.end ? '<span class="tag live-tag">en curso</span>' : A.fastHit(f) ? '<span class="tag ok-tag">cumplida</span>' : `${Math.floor(h / f.targetH * 100)} %`;
+        const lbl = `ayuno del ${U.fmtDT(f.start)}`;
+        return `<tr><td>${esc(U.fmtDT(f.start))} <span class="muted small">${WD[U.weekday(f.start.slice(0, 10))]}</span></td>
+          <td>${f.end ? esc(U.fmtDT(f.end)) : '—'}</td><td><b>${esc(U.fmtDur(h))}</b></td><td>${esc(U.fmt(f.targetH, 1))} h</td><td>${state}</td>
+          <td class="notes">${esc(f.notes || '')}</td>
+          <td class="acts"><button type="button" class="btn sm ghost" data-edit="fast" data-id="${esc(f.id)}" aria-label="Editar ${esc(lbl)}">Editar</button><button type="button" class="btn sm ghost danger" data-del="fast" data-id="${esc(f.id)}" aria-label="Eliminar ${esc(lbl)}">Eliminar</button></td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="table-foot"><span class="muted small">${rows.length} de ${all.length} ayunos</span>
+      ${all.length > rows.length ? '<button type="button" class="btn sm" data-action="more-f">Mostrar más</button>' : ''}</div>`;
+  }
+
+  function makeFastCrud() {
+    const form = $('#f-form'), title = $('#f-form-title'), submit = $('#f-submit'), cancel = $('#f-cancel');
+    const E = form.elements;
+    const c = { editId: null };
+    const setDT = (k, dt) => { E[k + 'Date'].value = dt ? U.fmtDate(dt.slice(0, 10)) : ''; E[k + 'Time'].value = dt ? U.fmtTime(dt) : ''; };
+    const focusForm = el => { form.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); el.focus({ preventScroll: true }); };
+    c.reset = () => {
+      form.reset(); c.editId = null;
+      E.startDate.value = U.fmtDate(U.addDays(U.todayISO(), -1));
+      E.endDate.value = U.fmtDate(U.todayISO());
+      E.targetH.value = U.toInput(Store.get().goals.fastH || 16);
+      title.textContent = 'Registrar ayuno'; submit.textContent = 'Guardar ayuno'; cancel.hidden = true;
+      showErrors(form, 'f', {});
+    };
+    c.edit = id => {
+      const it = Store.get().fasts.find(x => x.id === id);
+      if (!it) return;
+      c.editId = id;
+      setDT('start', it.start); setDT('end', it.end);
+      E.targetH.value = U.toInput(it.targetH); E.notes.value = it.notes || '';
+      title.textContent = it.end ? `Editar ayuno del ${U.fmtDT(it.start)}` : 'Editar ayuno en curso';
+      submit.textContent = 'Guardar cambios'; cancel.hidden = false;
+      showErrors(form, 'f', {});
+      focusForm(it.end ? E.startDate : E.startTime);
+    };
+    c.earlier = () => {
+      c.reset();
+      const now = U.dateToDT(new Date());
+      setDT('start', now); setDT('end', null);
+      E.targetH.value = U.toInput(fastTarget());
+      title.textContent = '¿Cuándo empezaste?'; submit.textContent = 'Empezar con ese horario'; cancel.hidden = false;
+      focusForm(E.startTime);
+    };
+    cancel.addEventListener('click', () => c.reset());
+    form.addEventListener('keydown', e => { if (e.key === 'Escape' && !cancel.hidden) c.reset(); });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validateFast(readForm(form), { excludeId: c.editId, allowOpen: true });
+      showErrors(form, 'f', r.errors, c.edit);
+      if (!r.ok) return;
+      const orig = c.editId && Store.get().fasts.find(x => x.id === c.editId);
+      if (orig) { // conservar los segundos si no se cambió la hora
+        if (orig.start.slice(0, 16) === r.value.start) r.value.start = orig.start;
+        if (orig.end && r.value.end && orig.end.slice(0, 16) === r.value.end) r.value.end = orig.end;
+      }
+      let item;
+      try { item = Store.saveFast(r.value, c.editId); } catch (err) { toast(err.message); return; }
+      toast(!item.end ? 'Ayuno en curso guardado. El cronómetro ya está corriendo.' : A.fastHit(item) ? `Ayuno guardado: ${U.fmtDur(A.fastHours(item))}, meta cumplida.` : orig ? 'Cambios guardados.' : 'Ayuno guardado.');
+      c.reset();
+      if (!item.end) { window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); const b = $('[data-action="fast-end"]'); if (b) b.focus({ preventScroll: true }); }
+    });
+    return c;
+  }
+  let fCrud;
+
+  async function deleteFast(id) {
+    const it = Store.get().fasts.find(x => x.id === id);
+    if (!it) return;
+    const body = it.end ? `Se eliminará el ayuno del ${U.fmtDT(it.start)} al ${U.fmtDT(it.end)}.` : `Se eliminará el ayuno en curso que empezó ${when(it.start)}.`;
+    if (!await confirmDlg('¿Eliminar ayuno?', esc(body), 'Eliminar', true)) return;
+    const removed = Store.removeFast(id);
+    if (fCrud.editId === id) fCrud.reset();
+    toast('Ayuno eliminado.', { action: 'Deshacer', onAction: () => {
+      if (!Store.restoreFast(removed)) toast('No se pudo restaurar: se superpone con otro ayuno.');
+    } });
+  }
+
+  async function endFast() {
+    const f = Store.activeFast();
+    if (!f) return;
+    const h = A.fastHours(f);
+    if (h * 60 < 1) { Store.removeFast(f.id); toast('Ayuno descartado: duró menos de un minuto.'); return; }
+    if (h < f.targetH && !await confirmDlg('¿Terminar el ayuno?', `Llevás ${esc(U.fmtDur(h))} y tu meta es de ${esc(U.fmt(f.targetH, 1))} h (faltan ${esc(U.fmtDur(f.targetH - h))}). Se guardará igual en tu historial.`, 'Terminar ayuno')) return;
+    const end = U.dateToDT(new Date());
+    Store.saveFast({ end }, f.id);
+    const saved = Store.get().fasts.find(x => x.id === f.id);
+    const hit = saved && A.fastHit(saved);
+    toast(`Ayuno terminado: ${U.fmtDur(h)}${hit ? '. ¡Meta cumplida!' : '.'}`, { action: 'Deshacer', onAction: () => {
+      if (Store.activeFast()) { toast('No se puede reabrir: ya hay otro ayuno en curso.'); return; }
+      const cur = Store.get().fasts.find(x => x.id === f.id);
+      if (cur) Store.saveFast({ end: null }, f.id);
+    } });
+    const b = $('[data-action="fast-start"]'); if (b) b.focus({ preventScroll: true });
+  }
+
+  function startFast() {
+    if (Store.activeFast()) return;
+    const target = fastTarget();
+    const r = Store.validateFast({ start: U.dateToDT(new Date()), end: '', targetH: target }, { allowOpen: true });
+    if (!r.ok) { toast(Object.entries(r.errors).filter(([k]) => k !== '_dupId').map(([, m]) => m)[0] || 'No se pudo empezar el ayuno.'); return; }
+    Store.saveFast(r.value);
+    toast(`Ayuno empezado. Meta: ${U.fmt(target, 1)} h, a las ${U.fmtTime(U.dateToDT(new Date(Date.now() + target * 36e5)))}.`);
+    const b = $('[data-action="fast-end"]'); if (b) b.focus({ preventScroll: true });
+  }
+
+  function goalReached(f) {
+    const msg = `Cumpliste tu meta de ${U.fmt(f.targetH, 1)} h de ayuno.`;
+    toast(`¡${msg}`);
+    if (!('Notification' in window) || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
+    const opts = { body: 'Podés terminarlo cuando quieras desde Avance.', icon: 'icon.svg', tag: 'avance-ayuno-' + f.id };
+    const fallback = () => { try { new Notification(msg, opts); } catch (e) { /* sin avisos */ } };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller)
+      navigator.serviceWorker.ready.then(r => r.showNotification(msg, opts)).catch(fallback);
+    else fallback();
+  }
+
+  function setTitle() {
+    const f = Store.activeFast();
+    const base = `${ROUTES[ui.route] || 'Avance'} · Avance`;
+    document.title = f ? `${hhmm(A.fastHours(f))} h de ayuno · ${base}` : base;
+  }
+
+  let tickPrev = null, tickMin = -1;
+  function tick() {
+    const f = Store.activeFast();
+    if (f) {
+      const h = A.fastHours(f);
+      if (tickPrev && tickPrev.id === f.id && tickPrev.h < f.targetH && h >= f.targetH) goalReached(f);
+      tickPrev = { id: f.id, h };
+    } else tickPrev = null;
+    if (ui.route === 'ayuno') updateFastLive();
+    const m = Math.floor(Date.now() / 60e3);
+    if (m !== tickMin) {
+      tickMin = m;
+      setTitle();
+      if (f && ui.route === 'dashboard' && !Store.isEmpty()) renderKpis(Store.get());
+    }
+  }
+
   // ---------------------------------------------------------------- Objetivos
   let goalsDirty = false;
   function fillGoalsForm(force) {
@@ -576,6 +875,7 @@
     f.targetWeight.value = U.toInput(p.targetWeight); f.targetDate.value = U.fmtDate(p.targetDate);
     f.height.value = U.toInput(p.height);
     f.steps.value = U.toInput(g.steps); f.weightsWeek.value = U.toInput(g.weightsWeek); f.karateWeek.value = U.toInput(g.karateWeek);
+    f.fastH.value = U.toInput(g.fastH);
     showErrors($('#g-form'), 'g', {});
     goalsDirty = false;
   }
@@ -606,7 +906,7 @@
         ${start == null ? '<p class="muted small" style="margin-top:10px">Indicá el peso inicial o registrá una medición para calcular el ritmo.</p>' : ''}`;
     }
     const upd = s.updatedAt ? new Date(s.updatedAt) : null;
-    $('#data-stats').textContent = `${s.measurements.length} mediciones y ${s.activities.length} registros de actividad guardados` +
+    $('#data-stats').textContent = `${s.measurements.length} mediciones, ${s.activities.length} registros de actividad y ${s.fasts.length} ayunos guardados` +
       (upd ? ` · último cambio ${U.fmtDate(U.dateToISO(upd))} ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')}` : '') + '.';
   }
 
@@ -619,6 +919,7 @@
       showErrors(form, 'g', r.errors);
       if (!r.ok) return;
       const g = r.value.goals;
+      if (g.fastH == null) delete g.fastH; // se mantiene la meta anterior
       for (const k in g) if (g[k] == null) g[k] = 0;
       Store.setGoals(r.value);
       goalsDirty = false;
@@ -653,7 +954,7 @@
       return;
     }
     fillGoalsForm(true);
-    toast(`Importadas ${sum.measurements} mediciones y ${sum.activities} registros de actividad.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
+    toast(`Importados: ${sum.measurements} mediciones, ${sum.activities} registros de actividad y ${sum.fasts} ayunos.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
     if (sum.skipped.length) {
       await ask({ title: `${sum.skipped.length} filas omitidas`, buttons: [{ label: 'Entendido', value: 'ok', kind: 'primary' }],
         body: `<p class="muted">Estas filas tenían datos inválidos y no se importaron:</p><ul class="small">${sum.skipped.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${sum.skipped.length > 12 ? `<p class="small muted">…y ${sum.skipped.length - 12} más.</p>` : ''}` });
@@ -663,6 +964,18 @@
   const ACTIONS = {
     'export-json': () => { download(`avance-respaldo-${stamp()}.json`, Store.exportJSON(), 'application/json'); toast('Respaldo JSON descargado.'); },
     'export-csv-m': () => { download(`avance-mediciones-${stamp()}.csv`, Store.exportCSV('measurement'), 'text/csv;charset=utf-8'); toast('CSV de mediciones descargado.'); },
+    'export-csv-f': () => { download(`avance-ayunos-${stamp()}.csv`, Store.exportCSV('fast'), 'text/csv;charset=utf-8'); toast('CSV de ayunos descargado.'); },
+    'fast-start': startFast,
+    'fast-end': endFast,
+    'fast-earlier': () => fCrud.earlier(),
+    'fast-edit': () => { const f = Store.activeFast(); if (f) fCrud.edit(f.id); },
+    'fast-discard': () => { const f = Store.activeFast(); if (f) deleteFast(f.id); },
+    'fast-notify': async () => {
+      try { await Notification.requestPermission(); } catch (e) { /* navegador sin soporte */ }
+      toast(Notification.permission === 'granted' ? 'Listo: te vamos a avisar al cumplir la meta.' : 'Sin permiso para avisos. Podés activarlo desde la configuración del navegador.');
+      renderFastNow();
+    },
+    'more-f': () => { ui.fLimit += 40; renderFastList(Store.get()); },
     'export-csv-a': () => { download(`avance-actividad-${stamp()}.csv`, Store.exportCSV('activity'), 'text/csv;charset=utf-8'); toast('CSV de actividad descargado.'); },
     sample: async () => {
       if (!Store.isEmpty() && !await confirmDlg('¿Cargar datos de ejemplo?', 'Se reemplazarán tus datos actuales por 20 semanas de datos de ejemplo. Podés deshacerlo enseguida o exportar un respaldo antes.', 'Reemplazar', true)) return;
@@ -674,7 +987,7 @@
       toast('Datos de ejemplo cargados.', hadData ? { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } } : {});
     },
     clear: async () => {
-      if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad y los objetivos guardados en este navegador.', 'Borrar todo', true)) return;
+      if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad, los ayunos y los objetivos guardados en este navegador.', 'Borrar todo', true)) return;
       const snap = Store.clear();
       fillGoalsForm(true);
       toast('Datos borrados.', { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } });
@@ -695,12 +1008,19 @@
         ui[seg.dataset.seg] = t.dataset.v;
         if (seg.dataset.seg === 'mFilter') ui.mLimit = 40;
         if (seg.dataset.seg === 'aFilter') ui.aLimit = 40;
+        if (seg.dataset.seg === 'fFilter') ui.fLimit = 40;
         saveUI(); render(); return;
       }
       if (t.dataset.body) { ui.mSeries[t.dataset.body] = !ui.mSeries[t.dataset.body]; saveUI(); renderBody(Store.get()); $(`[data-body="${t.dataset.body}"]`).focus(); return; }
       if (t.dataset.metric) { ui.scMetric = t.dataset.metric; saveUI(); renderAnalysis(Store.get()); $(`[data-metric="${t.dataset.metric}"]`).focus(); return; }
-      if (t.dataset.edit) { (t.dataset.edit === 'measurement' ? mCrud : aCrud).edit(t.dataset.id); return; }
-      if (t.dataset.del) { deleteRecord(t.dataset.del, t.dataset.id); return; }
+      if (t.dataset.fastTarget) { ui.fTarget = t.dataset.fastTarget; saveUI(); rerenderKeepFocus(renderFastNow); return; }
+      if (t.dataset.fastSet) {
+        const f = Store.activeFast(), v = Number(t.dataset.fastSet);
+        if (f && v !== f.targetH) { Store.saveFast({ targetH: v }, f.id); liveDone = null; const b = $(`[data-fast-set="${t.dataset.fastSet}"]`); if (b) b.focus(); toast(`Meta cambiada a ${U.fmt(v, 1)} h.`); }
+        return;
+      }
+      if (t.dataset.edit) { ({ measurement: mCrud, activity: aCrud, fast: fCrud })[t.dataset.edit].edit(t.dataset.id); return; }
+      if (t.dataset.del) { if (t.dataset.del === 'fast') deleteFast(t.dataset.id); else deleteRecord(t.dataset.del, t.dataset.id); return; }
       if (t.dataset.day) {
         const a = Store.get().activities.find(x => x.date === t.dataset.day);
         if (a) aCrud.edit(a.id);
@@ -721,8 +1041,11 @@
       day = U.todayISO();
       if (!mCrud.editId && !$('#m-form').elements.weight.value) mCrud.reset();
       if (!aCrud.editId && !$('#a-form').elements.steps.value) aCrud.reset();
+      if (!fCrud.editId && $('#f-cancel').hidden && !$('#f-form').elements.startTime.value) fCrud.reset();
       render();
     });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
+    setInterval(tick, 1000);
   }
 
   // ---------------------------------------------------------------- Inicio
@@ -746,10 +1069,11 @@
     setupDateFields();
     mCrud = makeCrud('measurement', 'm', { newTitle: 'Nueva medición', save: 'Guardar medición', one: 'medición', saved: 'Medición guardada.' });
     aCrud = makeCrud('activity', 'a', { newTitle: 'Nuevo registro', save: 'Guardar actividad', one: 'actividad', saved: 'Actividad guardada.' });
-    mCrud.reset(); aCrud.reset();
+    fCrud = makeFastCrud();
+    mCrud.reset(); aCrud.reset(); fCrud.reset();
     setupGoals();
     bindEvents();
-    Store.subscribe(() => render());
+    Store.subscribe(() => { render(); setTitle(); });
     fillGoalsForm(true);
     route(false);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

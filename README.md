@@ -1,6 +1,6 @@
 # Avance · seguimiento corporal
 
-Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas, brazos) y actividad física diaria (pasos, minutos de pesas, horas de karate). Funciona 100 % en el navegador: no tiene backend ni cuentas, no envía datos a ningún servidor y funciona sin conexión.
+Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas, brazos) actividad física diaria (pasos, minutos de pesas, horas de karate) y ayunos. Funciona 100 % en el navegador: no tiene backend ni cuentas, no envía datos a ningún servidor y funciona sin conexión.
 
 **Demo:** https://alexevh.github.io/fitness-tracker/
 
@@ -9,7 +9,8 @@ Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas,
 - **Dashboard**: peso actual, cambio desde el inicio, progreso hacia el objetivo, ritmo necesario, tendencia de 4 semanas (regresión lineal), proyección de fecha, comparación con el plan e IMC. Incluye gráficos interactivos de peso (con promedio de 7 días y línea del plan), medidas corporales y actividad, y un resumen semanal con metas.
 - **Actividad entre mediciones**: agrupa los periodos entre pesajes (cada medición, ≥ 7 o ≥ 14 días) y suma la actividad de cada periodo. Muestra un gráfico de dispersión, la correlación de Pearson para cada actividad, una comparación por tercios y la cobertura de registro. Siempre aclara que correlación no implica causalidad.
 - **Mediciones** y **Actividad**: CRUD completo con validación, detección de fechas duplicadas, edición, borrado con deshacer, filtros por rango y un mapa de calor de pasos.
-- **Objetivos**: peso y fecha de inicio, peso y fecha objetivo, altura, y metas de pasos, pesas y karate. Avisa si el ritmo planificado supera el 1 % del peso corporal por semana.
+- **Ayuno**: cronómetro con anillo de progreso para el ayuno en curso (empezar ahora, "ya empecé antes", corregir inicio, cambiar la meta, terminar o descartar), aviso opcional al cumplir la meta mientras la app esté abierta, estadísticas (promedio, más largo, metas cumplidas, racha), gráfico de horas por día e historial con CRUD. Valida superposiciones, un solo ayuno en curso y un máximo de 7 días. Las horas de ayuno también entran en el análisis entre pesajes.
+- **Objetivos**: peso y fecha de inicio, peso y fecha objetivo, altura, y metas de pasos, pesas, karate y horas de ayuno. Avisa si el ritmo planificado supera el 1 % del peso corporal por semana.
 - **Datos**: respaldo JSON, exportación CSV (separador `;`, coma decimal, fechas DD/MM/AAAA), importación JSON/CSV con modo combinar o reemplazar, datos de ejemplo y borrado total.
 - Interfaz en español, kg/cm, fechas DD/MM/AAAA, tema claro/oscuro automático, responsive, navegable con teclado (los gráficos se recorren con las flechas) y PWA instalable con service worker.
 
@@ -36,7 +37,7 @@ Prueban la lógica sin interfaz (fechas, números, validación, CRUD, import/exp
 ## Estructura
 
 ```
-index.html            Estructura de las cuatro vistas
+index.html            Estructura de las cinco vistas
 css/styles.css        Estilos
 js/utils.js           Fechas, números en español y estadística
 js/store.js           localStorage, validación, CRUD, JSON/CSV, datos de ejemplo
