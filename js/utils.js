@@ -60,6 +60,7 @@
   U.fmtDur = h => {
     if (h == null || Number.isNaN(h)) return '—';
     const tot = Math.max(0, Math.floor(h * 60 + 1e-6)), hh = Math.floor(tot / 60), mm = tot % 60;
+    if (hh >= 48) return `${Math.floor(hh / 24)} d ${hh % 24} h ${pad(mm)} min`;
     return hh ? `${hh} h ${pad(mm)} min` : `${mm} min`;
   };
   /** Milisegundos → "HH:MM:SS" (las horas pueden pasar de 24). */

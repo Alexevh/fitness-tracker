@@ -22,6 +22,7 @@
   --c-weights: light-dark(#5b4ae0, #a094ff);
   --c-karate: light-dark(#b87800, #f2b233);
   --c-fast: light-dark(#c2297a, #ff7ab8);
+  --c-sleep: light-dark(#5f7f00, #b5d94a);
   --ok: light-dark(#13804e, #4cd08d);
   --bad: light-dark(#c0322b, #ff7b72);
   --warn-bg: light-dark(#fff3d6, #3a2f12);
@@ -122,7 +123,8 @@ h1[tabindex="-1"]:focus { outline: none }
 .empty-hero .btn { border-color: var(--accent-ink); color: var(--accent-ink) }
 
 /* KPIs */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 16px }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr)); gap: 14px }
+@media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px } .kpi .val { font-size: 26px } }
 .kpi { display: flex; flex-direction: column; gap: 6px }
 .kpi .lbl { font-size: 14px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px }
 .kpi .val { font: 750 32px/1.05 var(--font-display); letter-spacing: -.02em }
@@ -277,6 +279,9 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 .fast-target { display: grid; gap: 8px; justify-items: center }
 .fast-target .lab { font-size: 14px; font-weight: 600; color: var(--muted) }
 .fast-stats { margin-top: 0 }
+.fast-custom { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 14px }
+.fast-custom label { font-weight: 600; color: var(--muted) }
+.fast-custom input { width: 150px; min-height: 36px; padding: 6px 10px; font-size: 15px }
 .dt-group { border: 0; padding: 0; margin: 0; min-width: 0 }
 .dt-group legend { font-weight: 700; font-size: 16px; padding: 0; margin-bottom: 8px }
 .dt-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px }

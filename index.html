@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Avance · seguimiento corporal</title>
-<meta name="description" content="Seguimiento de peso, medidas corporales, actividad física (pasos, pesas y karate) y ayunos. Funciona sin conexión y guarda los datos solo en tu navegador.">
+<meta name="description" content="Seguimiento de peso, medidas corporales, actividad física (pasos, pesas y karate), sueño y ayunos. Funciona sin conexión y guarda los datos solo en tu navegador.">
 <meta name="theme-color" content="#ff5a36">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -58,7 +58,7 @@
   <div id="dash-empty" class="band-accent empty-hero" hidden>
     <div class="wrap">
       <h2>Tu progreso, medido con calma</h2>
-      <p>Anotá peso y medidas, registrá pasos, pesas, karate y tus ayunos, y mirá cómo evoluciona todo junto. Los datos quedan solo en este navegador y la app funciona sin conexión.</p>
+      <p>Anotá peso y medidas, registrá pasos, pesas, karate, sueño y tus ayunos, y mirá cómo evoluciona todo junto. Los datos quedan solo en este navegador y la app funciona sin conexión.</p>
       <div class="row-btns">
         <a class="btn primary" href="#mediciones">Registrar primera medición</a>
         <button class="btn" type="button" data-action="sample">Cargar datos de ejemplo</button>
@@ -111,7 +111,7 @@
           <div class="card-head">
             <h2 id="h-act">Actividad</h2>
             <div class="seg" role="group" aria-label="Métrica de actividad" data-seg="aMetric">
-              <button type="button" data-v="steps">Pasos</button><button type="button" data-v="weights">Pesas</button><button type="button" data-v="karate">Karate</button>
+              <button type="button" data-v="steps">Pasos</button><button type="button" data-v="weights">Pesas</button><button type="button" data-v="karate">Karate</button><button type="button" data-v="sleep">Sueño</button>
             </div>
           </div>
           <div class="controls">
@@ -127,8 +127,8 @@
       <section class="block card" aria-labelledby="h-corr">
         <div class="card-head">
           <div>
-            <h2 id="h-corr">Actividad y ayuno entre mediciones de peso</h2>
-            <p class="muted small">Cada periodo va de una medición de peso a la siguiente. Se suma la actividad (y las horas de ayuno) desde el día de la primera medición hasta el día anterior a la segunda.</p>
+            <h2 id="h-corr">Actividad, sueño y ayuno entre mediciones de peso</h2>
+            <p class="muted small">Cada periodo va de una medición de peso a la siguiente. Se suma la actividad (con el sueño y las horas de ayuno) desde el día de la primera medición hasta el día anterior a la segunda.</p>
           </div>
         </div>
         <div class="controls">
@@ -192,7 +192,7 @@
   <div class="wrap">
     <div class="view-head">
       <div><h1 id="h-actividad" tabindex="-1">Actividad</h1>
-      <p>Un registro por día: pasos, minutos de pesas y horas de karate. Un día de descanso también suma información: anotalo con ceros.</p></div>
+      <p>Un registro por día: pasos, minutos de pesas, horas de karate y horas que dormiste la noche anterior. Un día de descanso también suma información: anotalo con ceros.</p></div>
     </div>
     <div class="split">
       <form id="a-form" class="card form" novalidate aria-labelledby="a-form-title">
@@ -207,6 +207,7 @@
           <div class="field"><label for="a-steps">Pasos</label><input id="a-steps" name="steps" type="text" inputmode="numeric" autocomplete="off" placeholder="8500"><p class="err" id="a-steps-err"></p></div>
           <div class="field"><label for="a-weightsMin">Pesas <span class="unit">min</span></label><input id="a-weightsMin" name="weightsMin" type="text" inputmode="numeric" autocomplete="off" placeholder="45"><p class="err" id="a-weightsMin-err"></p></div>
           <div class="field"><label for="a-karateHours">Karate <span class="unit">horas</span></label><input id="a-karateHours" name="karateHours" type="text" inputmode="decimal" autocomplete="off" placeholder="1,5"><p class="err" id="a-karateHours-err"></p></div>
+          <div class="field"><label for="a-sleepHours">Sueño <span class="unit">horas, noche anterior</span></label><input id="a-sleepHours" name="sleepHours" type="text" inputmode="decimal" autocomplete="off" placeholder="7,5"><p class="err" id="a-sleepHours-err"></p></div>
         </div>
         <div class="field"><label for="a-notes">Notas <span class="unit">opcional</span></label><textarea id="a-notes" name="notes" rows="2" maxlength="500"></textarea><p class="err" id="a-notes-err"></p></div>
         <div class="form-actions"><button class="btn primary" type="submit" id="a-submit">Guardar actividad</button></div>
@@ -335,12 +336,13 @@
           <div class="field"><label for="g-height">Altura <span class="unit">cm, opcional</span></label><input id="g-height" name="height" type="text" inputmode="decimal" autocomplete="off" placeholder="175"><p class="err" id="g-height-err"></p></div>
         </div>
         <div><button type="button" class="btn sm" id="g-fill">Usar mi primera medición como inicio</button></div>
-        <h2 class="sub">Metas de actividad y ayuno</h2>
+        <h2 class="sub">Metas de actividad, sueño y ayuno</h2>
         <div class="fgrid">
           <div class="field"><label for="g-steps">Pasos <span class="unit">por día</span></label><input id="g-steps" name="steps" type="text" inputmode="numeric" autocomplete="off"><p class="err" id="g-steps-err"></p></div>
           <div class="field"><label for="g-weightsWeek">Pesas <span class="unit">min por semana</span></label><input id="g-weightsWeek" name="weightsWeek" type="text" inputmode="numeric" autocomplete="off"><p class="err" id="g-weightsWeek-err"></p></div>
           <div class="field"><label for="g-karateWeek">Karate <span class="unit">h por semana</span></label><input id="g-karateWeek" name="karateWeek" type="text" inputmode="decimal" autocomplete="off"><p class="err" id="g-karateWeek-err"></p></div>
           <div class="field"><label for="g-fastH">Ayuno <span class="unit">h, meta habitual</span></label><input id="g-fastH" name="fastH" type="text" inputmode="decimal" autocomplete="off" placeholder="16"><p class="err" id="g-fastH-err"></p></div>
+          <div class="field"><label for="g-sleepH">Sueño <span class="unit">h por noche</span></label><input id="g-sleepH" name="sleepH" type="text" inputmode="decimal" autocomplete="off" placeholder="8"><p class="err" id="g-sleepH-err"></p></div>
         </div>
         <div class="form-actions"><button class="btn primary" type="submit">Guardar objetivos</button></div>
       </form>
@@ -366,7 +368,7 @@
           </div>
           <details style="margin-top:16px" class="small">
             <summary>Formato de los CSV</summary>
-            <p class="muted" style="margin-top:8px">Separador punto y coma, coma decimal y fechas DD/MM/AAAA. Columnas de mediciones: <code>fecha;peso_kg;cintura_cm;espalda_cm;piernas_cm;brazos_cm;notas</code>. Columnas de actividad: <code>fecha;pasos;pesas_min;karate_h;notas</code>. Columnas de ayunos: <code>inicio;fin;horas;meta_h;notas</code>, con fecha y hora DD/MM/AAAA HH:MM (fin vacío si está en curso). Al importar se reconocen también encabezados en inglés y separadores coma o tabulación.</p>
+            <p class="muted" style="margin-top:8px">Separador punto y coma, coma decimal y fechas DD/MM/AAAA. Columnas de mediciones: <code>fecha;peso_kg;cintura_cm;espalda_cm;piernas_cm;brazos_cm;notas</code>. Columnas de actividad: <code>fecha;pasos;pesas_min;karate_h;sueno_h;notas</code>. Columnas de ayunos: <code>inicio;fin;horas;meta_h;notas</code>, con fecha y hora DD/MM/AAAA HH:MM (fin vacío si está en curso). Al importar se reconocen también encabezados en inglés y separadores coma o tabulación.</p>
           </details>
         </section>
       </div>

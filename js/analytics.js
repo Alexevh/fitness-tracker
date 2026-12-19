@@ -88,6 +88,8 @@
     steps: { key: 'stepsPerDay', label: 'Pasos por día', short: 'pasos/día', dec: 0, color: 'var(--c-steps)' },
     weights: { key: 'weightsPerWeek', label: 'Pesas por semana', short: 'min/sem', dec: 0, color: 'var(--c-weights)' },
     karate: { key: 'karatePerWeek', label: 'Karate por semana', short: 'h/sem', dec: 1, color: 'var(--c-karate)' },
+    // El sueño usa su propia cobertura: noches con sueño anotado.
+    sleep: { key: 'sleepPerNight', label: 'Sueño por noche', short: 'h/noche', dec: 1, color: 'var(--c-sleep)', covKey: 'sleepCoverage' },
     // El ayuno no depende del registro diario de actividad: cuenta desde el primer ayuno registrado.
     fasting: { key: 'fastingPerWeek', label: 'Ayuno por semana', short: 'h/sem', dec: 0, color: 'var(--c-fast)', ownCoverage: true },
   };
@@ -147,7 +149,7 @@
       while (j < pts.length && U.diffDays(pts[i].date, pts[j].date) < minDays) j++;
       if (j >= pts.length) break;
       const a = pts[i], b = pts[j], days = U.diffDays(a.date, b.date);
-      let logged = 0, steps = 0, stepsDays = 0, wmin = 0, kh = 0;
+      let logged = 0, steps = 0, stepsDays = 0, wmin = 0, kh = 0, sleep = 0, sleepDays = 0;
       const base = U.dayNum(a.date);
       for (let d = 0; d < days; d++) {
         const x = act.get(U.fromDayNum(base + d));
@@ -155,8 +157,10 @@
         logged++;
         if (x.steps != null) { steps += x.steps; stepsDays++; }
         wmin += x.weightsMin || 0; kh += x.karateHours || 0;
+        if (x.sleepHours != null) { sleep += x.sleepHours; sleepDays++; }
       }
       out.push({
+        sleepPerNight: sleepDays ? sleep / sleepDays : null, sleepCoverage: sleepDays / days,
         from: a.date, to: b.date, days, w0: a.v, w1: b.v, dw: b.v - a.v, rate: (b.v - a.v) / days * 7,
         logged, coverage: logged / days, stepsTotal: steps, weightsTotal: wmin, karateTotal: kh,
         stepsPerDay: stepsDays ? steps / stepsDays : null,
@@ -174,7 +178,7 @@
   A.MIN_COVERAGE = 0.5;
   A.correlate = (periods, metric) => {
     const M = A.METRICS[metric], k = M.key;
-    const sel = periods.filter(p => (M.ownCoverage || p.coverage >= A.MIN_COVERAGE) && p[k] != null);
+    const sel = periods.filter(p => (M.ownCoverage || p[M.covKey || 'coverage'] >= A.MIN_COVERAGE) && p[k] != null);
     const n = sel.length;
     const r = n >= 4 ? U.pearson(sel.map(p => p[k]), sel.map(p => p.rate)) : null;
     let terc = null;
@@ -193,7 +197,7 @@
   A.weekStats = (s, ws, byDate) => {
     byDate = byDate || new Map(s.activities.map(a => [a.date, a]));
     const today = U.todayISO();
-    let logged = 0, steps = 0, stepsDays = 0, wmin = 0, kh = 0, elapsed = 0;
+    let logged = 0, steps = 0, stepsDays = 0, wmin = 0, kh = 0, elapsed = 0, sleep = 0, sleepDays = 0;
     for (let i = 0; i < 7; i++) {
       const d = U.addDays(ws, i);
       if (d > today) break;
@@ -203,8 +207,9 @@
       logged++;
       if (x.steps != null) { steps += x.steps; stepsDays++; }
       wmin += x.weightsMin || 0; kh += x.karateHours || 0;
+      if (x.sleepHours != null) { sleep += x.sleepHours; sleepDays++; }
     }
-    return { start: ws, end: U.addDays(ws, 6), elapsed, logged, steps, stepsAvg: stepsDays ? steps / stepsDays : null, wmin, kh };
+    return { sleepAvg: sleepDays ? sleep / sleepDays : null, sleepDays, start: ws, end: U.addDays(ws, 6), elapsed, logged, steps, stepsAvg: stepsDays ? steps / stepsDays : null, wmin, kh };
   };
   A.weeks = (s, n) => {
     const byDate = new Map(s.activities.map(a => [a.date, a]));

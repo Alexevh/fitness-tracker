@@ -17,11 +17,13 @@
       { k: 'steps', label: 'Pasos', unit: 'pasos', min: 0, max: 100000, int: true, csv: 'pasos' },
       { k: 'weightsMin', label: 'Pesas', unit: 'min', min: 0, max: 600, int: true, csv: 'pesas_min' },
       { k: 'karateHours', label: 'Karate', unit: 'h', min: 0, max: 12, dec: 2, csv: 'karate_h' },
+      { k: 'sleepHours', label: 'Sueño', unit: 'h', min: 0, max: 24, dec: 2, csv: 'sueno_h' },
     ],
   };
   const LIST = { measurement: 'measurements', activity: 'activities' };
-  const DEFAULT_GOALS = { steps: 10000, weightsWeek: 150, karateWeek: 3, fastH: 16 };
-  const FAST_MAX_H = 168;
+  const DEFAULT_GOALS = { steps: 10000, weightsWeek: 150, karateWeek: 3, fastH: 16, sleepH: 8 };
+  const FAST_MAX_TARGET_H = 168; // la meta puede ser de hasta una semana
+  const FAST_MAX_H = 240;        // la duración puede pasarse de la meta (hasta 10 días)
 
   const empty = () => ({
     version: 1,
@@ -65,7 +67,7 @@
     let any = false;
     for (const f of FIELDS[kind]) { const n = num(f, raw[f.k], errors); v[f.k] = n; if (n !== null) any = true; }
     if (!any && !FIELDS[kind].some(f => errors[f.k])) {
-      errors._form = kind === 'measurement' ? 'Completá al menos una medida (peso o perímetros).' : 'Completá al menos un dato de actividad (pueden ser ceros).';
+      errors._form = kind === 'measurement' ? 'Completá al menos una medida (peso o perímetros).' : 'Completá al menos un dato: pasos, pesas, karate o sueño (pueden ser ceros).';
     }
     const notes = String(raw.notes == null ? '' : raw.notes).trim();
     if (notes.length > 500) errors.notes = 'Las notas pueden tener hasta 500 caracteres.';
@@ -97,7 +99,8 @@
       steps: num({ k: 'steps', label: 'Pasos diarios', unit: 'pasos', min: 0, max: 100000, int: true }, raw.steps, errors),
       weightsWeek: num({ k: 'weightsWeek', label: 'Pesas', unit: 'min', min: 0, max: 3000, int: true }, raw.weightsWeek, errors),
       karateWeek: num({ k: 'karateWeek', label: 'Karate', unit: 'h', min: 0, max: 60, dec: 2 }, raw.karateWeek, errors),
-      fastH: num({ k: 'fastH', label: 'Meta de ayuno', unit: 'h', min: 1, max: FAST_MAX_H, dec: 1 }, raw.fastH, errors),
+      fastH: num({ k: 'fastH', label: 'Meta de ayuno', unit: 'h', min: 1, max: FAST_MAX_TARGET_H, dec: 1 }, raw.fastH, errors),
+      sleepH: num({ k: 'sleepH', label: 'Sueño', unit: 'h', min: 0, max: 14, dec: 2 }, raw.sleepH, errors),
     };
     return { value: { profile: p, goals: g }, errors, ok: !hasErrors(errors) };
   }
@@ -144,11 +147,11 @@
     if (em != null) {
       if (em > now + 60e3) errors.endDate = 'El fin no puede ser en el futuro.';
       else if (sm != null && em <= sm) errors.endDate = 'El fin debe ser posterior al inicio.';
-      else if (sm != null && em - sm > FAST_MAX_H * 36e5) errors.endDate = 'Un ayuno no puede durar más de 7 días (168 h).';
+      else if (sm != null && em - sm > FAST_MAX_H * 36e5) errors.endDate = 'Un ayuno no puede durar más de 10 días (240 h).';
     } else if (sm != null && !errors.startDate && now - sm > FAST_MAX_H * 36e5) {
-      errors.startDate = 'Con ese inicio el ayuno llevaría más de 7 días. Indicá también el fin.';
+      errors.startDate = 'Con ese inicio el ayuno llevaría más de 10 días. Indicá también el fin.';
     }
-    v.targetH = num({ k: 'targetH', label: 'Meta', unit: 'h', min: 1, max: FAST_MAX_H, dec: 1 }, raw.targetH, errors);
+    v.targetH = num({ k: 'targetH', label: 'Meta', unit: 'h', min: 1, max: FAST_MAX_TARGET_H, dec: 1 }, raw.targetH, errors);
     if (v.targetH == null && !errors.targetH) errors.targetH = 'Indicá la meta en horas.';
     const notes = String(raw.notes == null ? '' : raw.notes).trim();
     if (notes.length > 500) errors.notes = 'Las notas pueden tener hasta 500 caracteres.';
@@ -333,7 +336,7 @@
   const HEADER_MAP = [
     [/^(fecha|date|dia)/, 'date'], [/^(peso|weight)/, 'weight'], [/^(cintura|waist)/, 'waist'],
     [/^(espalda|back)/, 'back'], [/^(pierna|legs?|muslo)/, 'legs'], [/^(brazo|arms?)/, 'arms'],
-    [/^(pasos|steps)/, 'steps'], [/^(pesas|weights|gym)/, 'weightsMin'], [/^karate/, 'karateHours'],
+    [/^(pasos|steps)/, 'steps'], [/^(pesas|weights|gym)/, 'weightsMin'], [/^karate/, 'karateHours'], [/^(sueno|sleep|dormi)/, 'sleepHours'],
     [/^(notas?|notes?|comentario)/, 'notes'], [/^(tipo|type)$/, 'type'],
     [/^(inicio|start)/, 'start'], [/^(fin|end)\b/, 'end'], [/^(meta|target)/, 'targetH'],
   ];
@@ -346,9 +349,9 @@
       return { measurements: [], activities: [], fasts };
     }
     if (!keys.includes('date')) throw new Error('El CSV necesita una columna "fecha" (o "inicio" y "fin" para ayunos).');
-    const mKeys = ['weight', 'waist', 'back', 'legs', 'arms'], aKeys = ['steps', 'weightsMin', 'karateHours'];
+    const mKeys = ['weight', 'waist', 'back', 'legs', 'arms'], aKeys = ['steps', 'weightsMin', 'karateHours', 'sleepHours'];
     const hasM = keys.some(k => mKeys.includes(k)), hasA = keys.some(k => aKeys.includes(k));
-    if (!hasM && !hasA) throw new Error('No se reconocieron columnas de mediciones (peso, cintura…) ni de actividad (pasos, pesas, karate).');
+    if (!hasM && !hasA) throw new Error('No se reconocieron columnas de mediciones (peso, cintura…) ni de actividad (pasos, pesas, karate, sueño).');
     const out = { measurements: [], activities: [] };
     for (const r of rows.slice(1)) {
       const o = {}; keys.forEach((k, i) => { if (k) o[k] = r[i] != null ? r[i].trim() : ''; });
@@ -440,6 +443,7 @@
       const steps = Math.round(Math.max(1500, (lazy ? 5200 : 8800) + (wd >= 5 ? 1400 : 0) + gauss() * 2200) / 10) * 10;
       let wmin = 0; if ([0, 2, 4].includes(wd) && rnd() < (lazy ? 0.25 : 0.82)) wmin = Math.round((40 + rnd() * 30) / 5) * 5;
       let kh = 0; if ((wd === 1 || wd === 3) && rnd() < (lazy ? 0.3 : 0.88)) kh = 1.5; if (wd === 5 && rnd() < 0.35) kh = 2;
+      const sleep = Math.round(Math.min(9.5, Math.max(4.5, (lazy ? 7.9 : 7) + (wd >= 5 ? 0.6 : 0) + gauss() * 0.75)) * 4) / 4;
       let fastH = 0;
       if (i >= 70 && i < days - 1 && frnd() < 0.62) { // ayuno que empieza la noche anterior y termina este día
         const target = frnd() < 0.15 ? 18 : 16;
@@ -448,8 +452,8 @@
         const endMin = startMin + fastH * 60 - 24 * 60;
         fs.push({ id: U.uid(), start: `${U.addDays(date, -1)}T${hm(startMin)}`, end: `${date}T${hm(endMin)}`, targetH: target, notes: '' });
       }
-      w -= 0.03 + (steps - 8500) * 0.00003 + wmin * 0.0003 + kh * 0.015 - (lazy ? 0.02 : 0) + fastH * 0.0015;
-      if (rnd() < 0.93 || i === days - 1) as.push({ id: U.uid(), date, steps, weightsMin: wmin, karateHours: kh, notes: '' });
+      w -= 0.03 + (steps - 8500) * 0.00003 + wmin * 0.0003 + kh * 0.015 - (lazy ? 0.02 : 0) + fastH * 0.0015 + (sleep - 7) * 0.012;
+      if (rnd() < 0.93 || i === days - 1) as.push({ id: U.uid(), date, steps, weightsMin: wmin, karateHours: kh, sleepHours: sleep, notes: '' });
       if (([0, 2, 4].includes(wd) && rnd() < 0.85) || i === 0 || i === days - 1) {
         const f = 94.2 - w;
         const m = { id: U.uid(), date, weight: Number((w + gauss() * 0.25).toFixed(1)), waist: null, back: null, legs: null, arms: null, notes: '' };
@@ -489,7 +493,7 @@
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     load, reloadFromStorage() { load(); emit(); },
     validate, validateGoals, save, remove, restore, setGoals,
-    FAST_MAX_H, validateFast, activeFast, saveFast, removeFast, restoreFast,
+    FAST_MAX_H, FAST_MAX_TARGET_H, validateFast, activeFast, saveFast, removeFast, restoreFast,
     exportJSON, exportCSV, importText, parseCSV, replaceAll, clear, sample,
   };
   root.Store = Store;

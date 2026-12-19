@@ -111,8 +111,10 @@ test('ayunos: validación, en curso, superposición, export/import y análisis',
   assert.ok(v({ ...parts('start', S), targetH: '16' }, { allowOpen: true }).ok);
   assert.ok(v({ ...parts('start', S), ...parts('end', ago(41)), targetH: '16' }).errors.endDate, 'fin antes del inicio');
   assert.ok(v({ ...parts('start', S), startTime: '25:00', ...parts('end', E), targetH: '16' }).errors.startTime);
-  assert.ok(v({ ...parts('start', ago(200)), ...parts('end', E), targetH: '16' }).errors.endDate, 'más de 7 días');
-  assert.ok(v({ ...parts('start', ago(200)), targetH: '16' }, { allowOpen: true }).errors.startDate, 'en curso hace más de 7 días');
+  assert.ok(v({ ...parts('start', ago(300)), ...parts('end', E), targetH: '16' }).errors.endDate, 'más de 10 días');
+  assert.ok(v({ ...parts('start', ago(300)), targetH: '16' }, { allowOpen: true }).errors.startDate, 'en curso hace más de 10 días');
+  assert.ok(v({ ...parts('start', ago(200)), targetH: '168' }, { allowOpen: true }).ok, 'meta de una semana, pasada de largo');
+  assert.ok(v({ ...parts('start', S), ...parts('end', E), targetH: '169' }).errors.targetH, 'meta mayor a una semana');
   assert.ok(v({ ...parts('start', ago(-2)), targetH: '16' }, { allowOpen: true }).errors.startDate, 'inicio futuro');
   assert.ok(v({ ...parts('start', S), ...parts('end', ago(-2)), targetH: '16' }).errors.endDate, 'fin futuro');
   assert.ok(v({ ...parts('start', S), ...parts('end', E), targetH: '0' }).errors.targetH);
@@ -167,4 +169,27 @@ test('ayunos en los datos de ejemplo y en el análisis por periodos', () => {
   assert.ok(p7.some(p => p.fastingPerWeek == null), 'periodos previos al primer ayuno');
   const c = A.correlate(p7, 'fasting');
   assert.ok(c.n >= 4 && c.r != null);
+});
+
+test('sueño en el registro diario, CSV y análisis', () => {
+  Store.clear();
+  const ok = Store.validate('activity', { date: '02/11/2026', sleepHours: '7,5' });
+  assert.ok(ok.ok); assert.equal(ok.value.sleepHours, 7.5);
+  assert.ok(Store.validate('activity', { date: '02/11/2026', sleepHours: '25' }).errors.sleepHours);
+  Store.save('activity', ok.value);
+  const csv = Store.exportCSV('activity');
+  assert.match(csv, /fecha;pasos;pesas_min;karate_h;sueno_h;notas/);
+  assert.match(csv, /02\/11\/2026;;;;7,5;/);
+  Store.clear();
+  assert.equal(Store.importText('Fecha;Sueño (h)\n03/11/2026;6,25', 's.csv', 'merge').activities, 1);
+  assert.equal(Store.get().activities[0].sleepHours, 6.25);
+  assert.equal(U.fmtDur(170), '7 d 2 h 00 min');
+  Store.sample();
+  const s = Store.get();
+  assert.ok(s.activities.filter(a => a.sleepHours != null).length > 100);
+  assert.ok(A.weeks(s, 2)[1].sleepAvg > 4);
+  const c = A.correlate(A.periods(s, 7), 'sleep');
+  assert.ok(c.n >= 4 && c.r != null);
+  assert.ok(Store.validateGoals({ sleepH: '7,5', fastH: '168' }).ok);
+  assert.ok(Store.validateGoals({ fastH: '200' }).errors.fastH);
 });
