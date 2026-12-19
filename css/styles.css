@@ -256,7 +256,9 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 /* Ayuno */
 .fast-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start }
 @media (max-width: 900px) { .fast-grid { grid-template-columns: minmax(0, 1fr) } }
-.fast-now { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center }
+.fast-now { text-align: center }
+#fast-now { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100% }
+#fast-now > * { max-width: 100% }
 .ring-wrap { position: relative; width: min(100%, 280px); aspect-ratio: 1 }
 .ring { width: 100%; height: 100%; display: block }
 .ring circle { fill: none; stroke-width: 10 }
@@ -278,6 +280,7 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 .btn.fast:hover { opacity: .9 }
 .fast-target { display: grid; gap: 8px; justify-items: center }
 .fast-target .lab { font-size: 14px; font-weight: 600; color: var(--muted) }
+.fast-target .seg { justify-content: center }
 .fast-stats { margin-top: 0 }
 .fast-custom { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 14px }
 .fast-custom label { font-weight: 600; color: var(--muted) }
