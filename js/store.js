@@ -213,16 +213,20 @@
       const name = String(raw['name' + i] == null ? '' : raw['name' + i]).trim();
       if (!name) errors['name' + i] = 'Poné un nombre.';
       else if (name.length > 40) errors['name' + i] = 'Hasta 40 caracteres.';
-      const weight = i === 0 ? null : num({ k: 'weight' + i, label: 'Umbral', unit: 'kg', min: 20, max: 400, dec: 1 }, raw['weight' + i], errors);
+      const weight = i === 0 ? null : num({ k: 'weight' + i, label: 'Umbral', unit: 'kg', min: 20, max: 400, dec: 2 }, raw['weight' + i], errors);
       levels.push({ name: name.slice(0, 40), weight });
     }
     const { start, target } = R.base(state);
-    if (start != null && target != null && start !== target && !Object.keys(errors).some(k => k.startsWith('weight'))) {
-      const th = R.thresholds(levels, start, target), dir = Math.sign(target - start);
-      for (let i = 1; i < th.length; i++) {
+    const allFixed = levels.every((l, i) => i === 0 || l.weight != null);
+    if (!allFixed && (target == null || start == null || start === target) && !errors.weight1)
+      errors._form = 'Para dejar umbrales vacíos (automáticos) definí el peso inicial y el objetivo en Objetivos, o completá todos los umbrales.';
+    else if (!Object.keys(errors).some(k => k.startsWith('weight'))) {
+      const th = R.thresholds(levels, start != null ? start : 0, target);
+      const dir = Math.sign(th[th.length - 1] - th[1]) || Math.sign(target - start) || -1;
+      for (let i = 2; i < th.length; i++) {
         if ((th[i] - th[i - 1]) * dir > 0) continue;
         const k = levels[i].weight != null || i === th.length - 1 ? i : levels.findIndex((l, j) => j > i && l.weight != null);
-        errors['weight' + (k > 0 ? k : i)] = `Cada nivel tiene que pedir un peso ${dir < 0 ? 'menor' : 'mayor'} que el anterior (nivel ${i}: ${U.fmt(th[i - 1], 1)} kg).`;
+        errors['weight' + (k > 0 ? k : i)] = `Cada nivel tiene que pedir un peso ${dir < 0 ? 'menor' : 'mayor'} que el anterior (nivel ${i}: ${U.fmt(th[i - 1], 2)} kg).`;
         break;
       }
     }
@@ -249,7 +253,7 @@
     const def = R.defaultLevels();
     if (!Array.isArray(l) || l.length !== R.N_LEVELS) return def;
     return l.map((x, i) => {
-      const w = x && typeof x.weight === 'number' && x.weight >= 20 && x.weight <= 400 && i > 0 ? Number(x.weight.toFixed(1)) : null;
+      const w = x && typeof x.weight === 'number' && x.weight >= 20 && x.weight <= 400 && i > 0 ? Number(x.weight.toFixed(2)) : null;
       return { name: str(x && x.name, 40) || def[i].name, weight: w };
     });
   }
@@ -269,7 +273,9 @@
       ledger: uniqBy(arr(obj.ledger).map(cleanEntry).filter(Boolean), x => x.id),
       evaluations: uniqBy(arr(obj.evaluations).map(cleanEval).filter(Boolean), x => x.week).sort((a, b) => a.week.localeCompare(b.week)),
       levels: cleanLevels(obj.levels),
-      milestones: uniqBy(arr(obj.milestones).map(cleanMilestone).filter(Boolean), x => x.level).sort((a, b) => a.level - b.level),
+      // Con otra cantidad de niveles (versión anterior) los hitos no corresponden: se regeneran desde los pesajes.
+      milestones: Array.isArray(obj.levels) && obj.levels.length !== R.N_LEVELS ? []
+        : uniqBy(arr(obj.milestones).map(cleanMilestone).filter(Boolean), x => x.level).sort((a, b) => a.level - b.level),
     };
   }
   const REWARD_KEYS = ['rewards', 'ledger', 'evaluations', 'levels', 'milestones'];

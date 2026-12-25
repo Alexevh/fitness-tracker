@@ -270,26 +270,39 @@ test('cerrar semana una sola vez, canjes con saldo y deshacer', () => {
 
 test('niveles por peso: umbrales, nivel actual, retroceso e hitos permanentes', () => {
   Store.clear();
-  Store.setGoals({ profile: { startWeight: 100, targetWeight: 86, startDate: lastMonday(6), targetDate: U.addDays(U.todayISO(), 90) }, goals: {} });
-  assert.deepEqual(R.thresholds(Store.get().levels, 100, 86), [100, 98, 96, 94, 92, 90, 88, 86]);
-  addM(lastMonday(3), { weight: '95,5' });
+  Store.setGoals({ profile: { startWeight: 110, targetWeight: 75, startDate: lastMonday(6), targetDate: U.addDays(U.todayISO(), 300) }, goals: {} });
+  assert.deepEqual(R.thresholds(Store.get().levels, 110, 75), [110, 98.99, 89.99, 84.99, 79.99]);
+  addM(lastMonday(4), { weight: '99' });
+  assert.equal(R.levelInfo(Store.get()).level, 0, '99 kg sigue siendo el nivel 1');
+  addM(lastMonday(3), { weight: '89,99' });
   let info = R.levelInfo(Store.get());
-  assert.equal(info.level, 2); assert.equal(info.next, 3); assert.equal(info.toNext, 1.5);
+  assert.equal(info.level, 2); assert.equal(info.names[2], 'Gordito'); assert.equal(info.toNext, 5);
   assert.deepEqual(Store.get().milestones.map(m => m.level), [1, 2]);
-  addM(lastMonday(2), { weight: '97' }); // sube de peso: el nivel actual retrocede, los hitos quedan
+  addM(lastMonday(2), { weight: '91' }); // sube de peso: el nivel actual retrocede, los hitos quedan
   info = R.levelInfo(Store.get());
   assert.equal(info.level, 1);
   assert.deepEqual(Store.get().milestones.map(m => m.level), [1, 2]);
+  addM(lastMonday(1), { weight: '79,99' });
+  assert.equal(R.levelInfo(Store.get()).level, 4);
+  assert.equal(R.levelInfo(Store.get()).next, null);
 
-  // Umbrales personalizados: los vacíos se reparten entre los fijados.
-  const f = { name0: 'A', name1: 'B', name2: 'C', name3: 'D', name4: 'E', name5: 'F', name6: 'G', name7: 'H', weight4: '89' };
+  // Umbrales vacíos: se reparten entre los fijados vecinos.
+  const f = { name0: 'A', name1: 'B', name2: 'C', name3: 'D', name4: 'E', weight1: '100', weight3: '', weight2: '90', weight4: '70' };
   const ok = Store.validateLevels(f);
-  assert.ok(ok.ok);
-  assert.deepEqual(R.thresholds(ok.value, 100, 86), [100, 97.3, 94.5, 91.8, 89, 88, 87, 86]);
-  assert.ok(Store.validateLevels({ ...f, weight5: '95' }).errors.weight5, 'los umbrales tienen que bajar');
+  assert.ok(ok.ok, JSON.stringify(ok.errors));
+  assert.deepEqual(R.thresholds(ok.value, 110, 75), [110, 100, 90, 80, 70]);
+  assert.ok(Store.validateLevels({ ...f, weight3: '95' }).errors.weight3, 'los umbrales tienen que bajar');
   assert.ok(Store.validateLevels({ ...f, name3: '' }).errors.name3);
   Store.setLevels(ok.value);
   assert.equal(Store.get().levels[1].name, 'B');
+});
+
+test('niveles guardados con la versión de 8 se reemplazan por los nuevos', () => {
+  Store.replaceAll({ levels: Array.from({ length: 8 }, (_, i) => ({ name: 'N' + i, weight: null })),
+    milestones: [{ level: 6, name: 'Flaco', threshold: 84.7, weight: 84.6, date: '2026-12-01' }] });
+  assert.equal(Store.get().levels.length, 5);
+  assert.equal(Store.get().levels[4].name, 'Flaco');
+  assert.equal(Store.get().milestones.length, 0);
 });
 
 test('recompensas y puntos viajan en el respaldo JSON', () => {

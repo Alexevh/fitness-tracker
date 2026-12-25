@@ -931,14 +931,14 @@
 
   /** Progreso hacia el siguiente nivel (resumen y progresión). */
   function levelNextHTML(info) {
-    if (!info.ok) return `<p class="muted">Para ver tu nivel definí el peso inicial y el peso objetivo en <a href="#objetivos">Objetivos</a>.</p>`;
+    if (!info.ok) return `<p class="muted">Para ver tu nivel definí el peso inicial en <a href="#objetivos">Objetivos</a> o registrá un pesaje.</p>`;
     if (!info.cur) return '<p class="muted">Registrá tu peso en <a href="#mediciones">Mediciones</a> para saber en qué nivel estás.</p>';
     const now = `Nivel ${info.level + 1} · <b>${esc(info.names[info.level])}</b>`;
     if (info.next == null) return `<p class="lvl-line"><span>${now}</span></p><div class="meter lvl-meter"><div style="width:100%;--c:var(--ok)"></div></div><p>Llegaste al último nivel. Mantenerlo también es un logro.</p>`;
     const pct = Math.round(info.progress * 100), nx = info.next;
     return `<p class="lvl-line"><span>${now}</span><span>Nivel ${nx + 1} · <b>${esc(info.names[nx])}</b></span></p>
       <div class="meter lvl-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progreso hacia el nivel ${nx + 1}"><div style="width:${pct}%;--c:var(--accent)"></div></div>
-      <p>Te ${info.toNext === 1 ? 'falta' : 'faltan'} <b>${esc(U.fmt(info.toNext, 1))} kg</b>: el nivel ${nx + 1} se desbloquea con ${esc(U.fmt(info.th[nx], 1))} kg o ${info.dir < 0 ? 'menos' : 'más'}.</p>`;
+      <p>Te ${info.toNext === 1 ? 'falta' : 'faltan'} <b>${esc(U.fmt(info.toNext, 2))} kg</b>: el nivel ${nx + 1} se desbloquea con ${esc(U.fmt(info.th[nx], 2))} kg o ${info.dir < 0 ? 'menos' : 'más'}.</p>`;
   }
 
   function ledgerTable(list) {
@@ -1137,7 +1137,7 @@
         f['name' + i].value = s.levels[i].name;
         if (i > 0) f['weight' + i].value = U.toInput(s.levels[i].weight);
       }
-      f['weight' + i].placeholder = info.ok ? U.fmt(info.th[i], 1) : '';
+      f['weight' + i].placeholder = info.ok ? U.fmt(info.th[i], 2) : '';
     }
     f.weight0.value = info.start != null ? U.toInput(info.start) : '';
     if (force) { levelsDirty = false; showErrors($('#lv-form'), 'lv', {}); }
@@ -1156,9 +1156,9 @@
       if (isNow) st = '<span class="tag now-tag">Nivel actual</span>';
       else if (ms) st = `<span class="tag ok-tag">Desbloqueado el ${esc(U.fmtDate(ms.date))}</span>`;
       else if (reached) st = '<span class="tag ok-tag">Punto de partida</span>';
-      else if (i === info.next && info.cur) st = `<span class="tag">Faltan ${esc(U.fmt(info.toNext, 1))} kg</span>`;
+      else if (i === info.next && info.cur) st = `<span class="tag">Faltan ${esc(U.fmt(info.toNext, 2))} kg</span>`;
       else st = '<span class="tag">Bloqueado</span>';
-      const req = i === 0 ? `Inicio · ${U.fmt(info.th[0], 1)} kg` : `${U.fmt(info.th[i], 1)} kg o ${info.dir < 0 ? 'menos' : 'más'}`;
+      const req = i === 0 ? `${info.dir < 0 ? 'Más' : 'Menos'} de ${U.fmt(info.th[1], 2)} kg` : `${U.fmt(info.th[i], 2)} kg o ${info.dir < 0 ? 'menos' : 'más'}`;
       return `<li class="lvl ${cls}"${isNow ? ' aria-current="step"' : ''}><span class="lvl-n">${i + 1}</span>
         <div class="lvl-body"><b>${esc(name)}</b><span class="muted small">${esc(req)}${ms && !isNow ? ` · con ${esc(U.fmt(ms.weight, 1))} kg` : ''}</span></div>${st}</li>`;
     }).join('');

@@ -6,9 +6,17 @@
   const R = {};
 
   R.CATEGORIES = ['Pintura y arte', 'Tecnología', 'Videojuegos', 'Karate y entrenamiento', 'Libros', 'Entretenimiento', 'Otros'];
-  R.LEVEL_NAMES = ['Gordo mórbido', 'Gordo', 'Gordito', 'Normalizando', 'En forma', 'Delgado', 'Flaco', 'Peso verdadero'];
-  R.N_LEVELS = R.LEVEL_NAMES.length;
-  R.defaultLevels = () => R.LEVEL_NAMES.map(name => ({ name, weight: null }));
+  // Umbral = peso máximo para estar en ese nivel. El nivel 1 es todo lo que está por encima del nivel 2.
+  R.DEFAULT_LEVELS = [
+    { name: 'Gordo mórbido', weight: null },
+    { name: 'Gordo', weight: 98.99 },
+    { name: 'Gordito', weight: 89.99 },
+    { name: 'En forma', weight: 84.99 },
+    { name: 'Flaco', weight: 79.99 },
+  ];
+  R.LEVEL_NAMES = R.DEFAULT_LEVELS.map(l => l.name);
+  R.N_LEVELS = R.DEFAULT_LEVELS.length;
+  R.defaultLevels = () => R.DEFAULT_LEVELS.map(l => ({ ...l }));
   R.EXAMPLE_REWARDS = [
     { name: 'Un libro', category: 'Libros', cost: 400, description: '' },
     { name: 'Un tubo de óleo', category: 'Pintura y arte', cost: 600, description: '' },
@@ -144,7 +152,7 @@
     return { start, target: s.profile.targetWeight, cur: ws.length ? ws[ws.length - 1] : null, weights: ws };
   };
   /**
-   * Umbral de cada nivel. El nivel 1 es el peso inicial; el último, el objetivo salvo que se fije otro.
+   * Umbral de cada nivel. El nivel 1 parte del peso inicial; el último usa el objetivo si no tiene uno fijo.
    * Los umbrales vacíos se reparten en línea recta entre los fijados vecinos.
    */
   R.thresholds = (levels, start, target) => {
@@ -154,16 +162,19 @@
       if (v != null) return v;
       let a = i - 1; while (fixed[a] == null) a--;
       let b = i + 1; while (fixed[b] == null) b++;
-      return round(fixed[a] + (fixed[b] - fixed[a]) * (i - a) / (b - a), 1);
+      return round(fixed[a] + (fixed[b] - fixed[a]) * (i - a) / (b - a), 2);
     });
   };
   const reaches = (w, th, dir) => (w - th) * dir >= -1e-9;
   R.levelInfo = s => {
     const { start, target, cur, weights } = R.base(s);
     const names = s.levels.map(l => l.name);
-    if (start == null || target == null || start === target) return { ok: false, start, target, cur, names };
-    const dir = Math.sign(target - start);
+    // Si todos los niveles tienen umbral fijo alcanza con el peso inicial; si no, hace falta el objetivo para repartirlos.
+    const allFixed = s.levels.every((l, i) => i === 0 || l.weight != null);
+    if (start == null || (!allFixed && (target == null || start === target))) return { ok: false, start, target, cur, names };
     const th = R.thresholds(s.levels, start, target);
+    const dir = Math.sign(th[th.length - 1] - th[1]) || Math.sign((target != null ? target : th[1]) - start);
+    if (!dir) return { ok: false, start, target, cur, names };
     let level = 0;
     if (cur) for (let i = 1; i < th.length; i++) if (reaches(cur.weight, th[i], dir)) level = i;
     const next = level < th.length - 1 ? level + 1 : null;
