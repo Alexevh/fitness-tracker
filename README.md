@@ -11,6 +11,11 @@ Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas,
 - **Sueño**: horas dormidas la noche anterior, en el registro diario de actividad, con meta por noche, gráfico diario con promedio de 7 días, resumen semanal y correlación con el cambio de peso.
 - **Mediciones** y **Actividad**: CRUD completo con validación, detección de fechas duplicadas, edición, borrado con deshacer, filtros por rango y un mapa de calor de pasos.
 - **Ayuno**: cronómetro con anillo de progreso para el ayuno en curso (empezar ahora, "ya empecé antes", corregir inicio, cambiar la meta, terminar o descartar), aviso opcional al cumplir la meta mientras la app esté abierta, estadísticas (promedio, más largo, metas cumplidas, racha), gráfico de horas por día e historial con CRUD. La meta puede ser de 1 h hasta una semana (atajos de 12 h a 7 días o un valor libre). Valida superposiciones, un solo ayuno en curso y una duración máxima de 10 días. Las horas de ayuno también entran en el análisis entre pesajes.
+- **Recompensas**: puntos por evaluación semanal (lunes a domingo), canje por recompensas propias y niveles según el peso.
+  - *Semana*: las acciones verificables se calculan solas con los registros (pesaje, perímetros, 3 sesiones de pesas, karate a 15 pts por sesión hasta 3, promedio de pasos ≥ meta con al menos 4 días anotados); el plan alimentario y la hidratación se confirman con una casilla. Bonificaciones: bajar ≥ 1 kg (35), ≥ 0,5 kg (20) o mantener el peso (10), comparando el promedio semanal con el de la última semana anterior con pesajes, solo la mayor; cintura −1 cm (30); cada 4 semanas seguidas con pesaje (100). Cada semana se cierra una sola vez y nunca resta puntos.
+  - *Catálogo*: ABM de recompensas (nombre, descripción, categoría, costo) agrupadas por categoría, canje con verificación de saldo y deshacer.
+  - *Progresión*: 8 niveles con nombre y umbral de peso configurables (los vacíos se reparten entre el peso inicial y el objetivo). El nivel actual sale del último pesaje y puede retroceder; los niveles alcanzados quedan como hitos con su fecha.
+  - *Resumen*: saldo, nivel, peso actual y objetivo, progreso al siguiente nivel, recompensas alcanzables e historial de movimientos.
 - **Objetivos**: peso y fecha de inicio, peso y fecha objetivo, altura, y metas de pasos, pesas, karate, sueño y horas de ayuno. Avisa si el ritmo planificado supera el 1 % del peso corporal por semana.
 - **Datos**: respaldo JSON, exportación CSV (separador `;`, coma decimal, fechas DD/MM/AAAA), importación JSON/CSV con modo combinar o reemplazar, datos de ejemplo y borrado total.
 - Interfaz en español, kg/cm, fechas DD/MM/AAAA, tema claro/oscuro automático, responsive, navegable con teclado (los gráficos se recorren con las flechas) y PWA instalable con service worker.
@@ -33,14 +38,15 @@ Abrir `index.html` directamente (`file://`) también funciona, pero sin modo off
 npm test
 ```
 
-Prueban la lógica sin interfaz (fechas, números, validación, CRUD, import/export y análisis) con `node:test`, sin dependencias.
+Prueban la lógica sin interfaz (fechas, números, validación, CRUD, import/export, análisis y recompensas) con `node:test`, sin dependencias.
 
 ## Estructura
 
 ```
-index.html            Estructura de las cinco vistas
+index.html            Estructura de las seis vistas
 css/styles.css        Estilos
 js/utils.js           Fechas, números en español y estadística
+js/rewards.js         Puntuación semanal, saldo de puntos y niveles por peso
 js/store.js           localStorage, validación, CRUD, JSON/CSV, datos de ejemplo
 js/analytics.js       Tendencia, objetivo, periodos y correlaciones
 js/charts.js          Gráficos SVG interactivos propios

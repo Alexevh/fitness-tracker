@@ -1,7 +1,7 @@
 /* Avance — interfaz: navegación, formularios, vistas y gestión de datos. */
 (function () {
   'use strict';
-  const { U, Store, Charts, A } = window;
+  const { U, Store, Charts, A, R } = window;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = U.esc;
@@ -11,11 +11,11 @@
   const UI_KEY = 'avance.ui.v1';
   const ui = { wRange: '3m', aRange: '3m', aMetric: 'steps', segMin: '7', scMetric: 'steps', mFilter: 'all', aFilter: '90',
     bodyMode: 'delta', mSeries: { waist: true, back: true, legs: true, arms: true }, mLimit: 40, aLimit: 40, pAll: false,
-    fRange: '30', fFilter: '90', fTarget: null, fLimit: 40 };
+    fRange: '30', fFilter: '90', fTarget: null, fLimit: 40, rTab: 'resumen', rAll: false };
   try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) { /* sin preferencias */ }
-  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false })); } catch (e) { /* ignorar */ } };
+  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false, rAll: false, rWeek: null })); } catch (e) { /* ignorar */ } };
 
-  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', objetivos: 'Objetivos' };
+  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', recompensas: 'Recompensas', objetivos: 'Objetivos' };
   const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182 };
   const rangeFrom = k => RANGE_DAYS[k] ? U.addDays(U.todayISO(), -RANGE_DAYS[k]) : null;
   const BODY = [
@@ -143,11 +143,12 @@
       showErrors(form, prefix, r.errors, c.edit);
       if (!r.ok) return;
       const before = A.goal(Store.get());
+      const lvBefore = new Set(Store.get().milestones.map(m => m.level));
       const wasEdit = !!c.editId;
       try { Store.save(kind, r.value, c.editId); }
       catch (err) { toast(err.message); return; }
       toast(wasEdit ? 'Cambios guardados.' : txt.saved);
-      if (kind === 'measurement' && r.value.weight != null) celebrate(before, r.value);
+      if (kind === 'measurement' && r.value.weight != null) { celebrate(before, r.value); levelToast(lvBefore); }
       c.reset();
     });
     return c;
@@ -203,6 +204,7 @@
     else if (r === 'mediciones') renderMeasurements();
     else if (r === 'actividad') renderActivity();
     else if (r === 'ayuno') renderFasting();
+    else if (r === 'recompensas') renderRewards();
     else if (r === 'objetivos') renderGoals();
   }
 
@@ -909,6 +911,284 @@
     }
   }
 
+  // ---------------------------------------------------------------- Recompensas
+  const R_TABS = ['resumen', 'semana', 'catalogo', 'progresion'];
+  const pts = n => `${U.fmt(n, 0)} pts`;
+  const manualDraft = {}; // confirmaciones de la semana que se está evaluando, hasta cerrarla
+  const draftOf = ws => manualDraft[ws] || (manualDraft[ws] = Object.fromEntries(R.MANUAL.map(k => [k, false])));
+  const weekLbl = ws => `${U.fmtShort(ws)} – ${U.fmtShort(U.addDays(ws, 6))}`;
+  const goTab = tab => { ui.rTab = tab; saveUI(); render(); const b = $(`[data-seg="rTab"] [data-v="${tab}"]`); if (b) b.focus(); };
+
+  function renderRewards() {
+    const s = Store.get();
+    if (!R_TABS.includes(ui.rTab)) ui.rTab = 'resumen';
+    for (const p of $$('[data-rtab]')) p.hidden = p.dataset.rtab !== ui.rTab;
+    if (ui.rTab === 'resumen') renderRSummary(s);
+    else if (ui.rTab === 'semana') renderRWeek(s);
+    else if (ui.rTab === 'catalogo') renderRCatalog(s);
+    else renderRLevels(s);
+  }
+
+  /** Progreso hacia el siguiente nivel (resumen y progresión). */
+  function levelNextHTML(info) {
+    if (!info.ok) return `<p class="muted">Para ver tu nivel definí el peso inicial y el peso objetivo en <a href="#objetivos">Objetivos</a>.</p>`;
+    if (!info.cur) return '<p class="muted">Registrá tu peso en <a href="#mediciones">Mediciones</a> para saber en qué nivel estás.</p>';
+    const now = `Nivel ${info.level + 1} · <b>${esc(info.names[info.level])}</b>`;
+    if (info.next == null) return `<p class="lvl-line"><span>${now}</span></p><div class="meter lvl-meter"><div style="width:100%;--c:var(--ok)"></div></div><p>Llegaste al último nivel. Mantenerlo también es un logro.</p>`;
+    const pct = Math.round(info.progress * 100), nx = info.next;
+    return `<p class="lvl-line"><span>${now}</span><span>Nivel ${nx + 1} · <b>${esc(info.names[nx])}</b></span></p>
+      <div class="meter lvl-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progreso hacia el nivel ${nx + 1}"><div style="width:${pct}%;--c:var(--accent)"></div></div>
+      <p>Te ${info.toNext === 1 ? 'falta' : 'faltan'} <b>${esc(U.fmt(info.toNext, 1))} kg</b>: el nivel ${nx + 1} se desbloquea con ${esc(U.fmt(info.th[nx], 1))} kg o ${info.dir < 0 ? 'menos' : 'más'}.</p>`;
+  }
+
+  function ledgerTable(list) {
+    return `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th style="text-align:start">Motivo</th><th>Puntos</th></tr></thead><tbody>
+      ${list.map(e => `<tr><td>${esc(U.fmtDate(e.date))}</td><td class="notes">${esc(e.description)}</td>
+        <td class="${e.type === 'earn' ? 'up' : 'down'}"><b>${e.type === 'earn' ? '+' : '−'}${esc(U.fmt(e.amount, 0))}</b></td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function renderRSummary(s) {
+    const bal = R.balance(s), info = R.levelInfo(s), pend = R.pendingWeeks(s);
+    const cur = info.cur, target = info.target;
+    const cards = [
+      { lbl: 'Puntos disponibles', c: 'var(--accent)', val: U.fmt(bal, 0), unit: 'pts', cmp: `${U.fmt(R.earned(s), 0)} ganados en total` },
+      { lbl: 'Nivel actual', c: 'var(--c-weights)', val: info.ok && cur ? String(info.level + 1) : '—', unit: info.ok && cur ? `/ ${R.N_LEVELS}` : '',
+        cmp: info.ok && cur ? info.names[info.level] : 'Sin datos suficientes' },
+      { lbl: 'Peso actual', c: 'var(--c-weight)', val: cur ? U.fmtFixed(cur.weight, 1) : '—', unit: 'kg', cmp: cur ? `Registrado el ${U.fmtDate(cur.date)}` : 'Todavía sin pesajes' },
+      { lbl: 'Peso objetivo', c: 'var(--link)', val: target != null ? U.fmt(target, 1) : '—', unit: 'kg',
+        cmp: target == null ? 'Definilo en Objetivos' : cur ? `${(cur.weight - target) * (info.dir || -1) >= 0 ? 'Alcanzado' : `Faltan ${U.fmt(Math.abs(cur.weight - target), 1)} kg`}` : '' },
+    ];
+    const affordable = s.rewards.filter(r => r.cost <= bal).sort((a, b) => b.cost - a.cost);
+    const nextR = s.rewards.filter(r => r.cost > bal).sort((a, b) => a.cost - b.cost)[0];
+    let avail;
+    if (!s.rewards.length) avail = '<p class="muted">Todavía no cargaste recompensas.</p><div class="row-btns" style="margin-top:12px"><button type="button" class="btn sm" data-rgo="catalogo">Ir al catálogo</button></div>';
+    else {
+      avail = affordable.length ? `<ul class="rw-list">${affordable.slice(0, 5).map(rewardRow).join('')}</ul>` : '<p class="muted">Con tu saldo actual todavía no alcanza para ninguna recompensa.</p>';
+      if (nextR) avail += `<p class="muted small" style="margin-top:10px">Próxima: <b>${esc(nextR.name)}</b>, te faltan ${esc(pts(nextR.cost - bal))}.</p>`;
+    }
+    const all = [...s.ledger].reverse(), shown = ui.rAll ? all : all.slice(0, 6);
+    $('#r-summary').innerHTML = `
+      ${pend.length ? `<p class="callout r-pend">Tenés ${pend.length === 1 ? 'una semana terminada' : `${pend.length} semanas terminadas`} sin cerrar. <button type="button" class="btn sm" data-rgo="semana">Evaluar ${pend.length === 1 ? 'la semana' : 'semanas'}</button></p>` : ''}
+      <div class="kpis">${cards.map(k => `<div class="card kpi"><span class="lbl"><span class="dot" style="--c:${k.c}"></span>${esc(k.lbl)}</span>
+        <span class="val">${esc(k.val)}<small>${esc(k.unit)}</small></span><span class="cmp">${esc(k.cmp)}</span></div>`).join('')}</div>
+      <div class="block grid2">
+        <section class="card" aria-labelledby="h-r-nx"><div class="card-head"><h2 id="h-r-nx">Próximo nivel</h2><button type="button" class="btn sm ghost" data-rgo="progresion">Ver niveles</button></div>${levelNextHTML(info)}</section>
+        <section class="card" aria-labelledby="h-r-av"><div class="card-head"><h2 id="h-r-av">Recompensas disponibles</h2>${s.rewards.length ? '<button type="button" class="btn sm ghost" data-rgo="catalogo">Ver catálogo</button>' : ''}</div>${avail}</section>
+      </div>
+      <section class="card block" aria-labelledby="h-r-led"><div class="card-head"><h2 id="h-r-led">Últimos movimientos</h2></div>
+        ${all.length ? ledgerTable(shown) + (all.length > 6 ? `<div class="table-foot"><span class="muted small">Mostrando ${shown.length} de ${all.length} movimientos</span><button type="button" class="btn sm" data-action="r-toggle-ledger">${ui.rAll ? 'Ver menos' : 'Ver todo el historial'}</button></div>` : '')
+          : '<p class="muted">Todavía no hay movimientos. Los puntos llegan al cerrar cada semana en la pestaña Semana.</p>'}
+      </section>`;
+  }
+
+  function renderRWeek(s) {
+    const weeks = R.recentWeeks(8), pend = R.pendingWeeks(s);
+    if (!weeks.includes(ui.rWeek)) ui.rWeek = pend[0] || weeks[1];
+    const ws = ui.rWeek;
+    $('#r-week-sel').innerHTML = weeks.map((w, i) => {
+      const ev = R.evaluation(s, w);
+      const st = i === 0 ? 'en curso' : ev ? `cerrada · ${pts(ev.total)}` : 'sin cerrar';
+      return `<option value="${w}" ${w === ws ? 'selected' : ''}>${i === 0 ? 'Esta semana' : weekLbl(w)} · ${st}</option>`;
+    }).join('');
+    const rec = R.evaluation(s, ws);
+    const ev = rec || R.weekEval(s, ws, draftOf(ws));
+    const live = !rec;
+    const row = it => {
+      const manual = live && R.MANUAL.includes(it.key);
+      const ptsTxt = it.pts ? `+${U.fmt(it.pts, 0)}` : `${U.fmt(it.max, 0)} pts`;
+      return `<li class="act${it.done ? ' done' : ''}"><span class="mark" aria-hidden="true">${it.done ? '✓' : ''}</span>
+        <div class="act-body"><b>${esc(it.label)}</b>${it.detail && !manual ? `<span class="muted small">${esc(it.detail)}</span>` : ''}
+          ${manual ? `<label class="chk"><input type="checkbox" data-manual="${it.key}" ${it.done ? 'checked' : ''}> Lo cumplí esta semana</label>` : ''}</div>
+        <span class="act-pts${it.pts ? '' : ' muted'}" aria-label="${it.pts ? `${it.pts} puntos ganados` : `hasta ${it.max} puntos`}">${esc(ptsTxt)}</span></li>`;
+    };
+    const done = ev.items.filter(x => x.done), todo = ev.items.filter(x => !x.done);
+    const actPts = ev.items.reduce((t, x) => t + x.pts, 0), bonPts = ev.bonuses.reduce((t, x) => t + x.pts, 0);
+    let foot;
+    if (rec) foot = `<p class="muted">Semana cerrada${rec.evaluatedAt ? ` el ${esc(U.fmtDate(U.dateToISO(new Date(rec.evaluatedAt))))}` : ''}. Cada semana se cuenta una sola vez.</p>`;
+    else if (ev.inProgress) foot = `<p class="muted">La semana termina el domingo ${esc(U.fmtDate(ev.end))}. Podés cerrarla desde el lunes; mientras tanto, esto es una vista previa.</p>`;
+    else foot = `<button type="button" class="btn primary big" data-action="r-close-week">Cerrar semana y sumar ${esc(pts(ev.total))}</button>
+      <p class="muted small">Las acciones automáticas salen de tus mediciones y tu actividad. Al cerrar, los puntos quedan guardados y la semana no se vuelve a evaluar.</p>`;
+    $('#r-week').innerHTML = `<p class="small muted" style="margin-bottom:14px">Del lunes ${esc(U.fmtDate(ws))} al domingo ${esc(U.fmtDate(ev.end || U.addDays(ws, 6)))}</p>
+      <div class="week-grid">
+        <div><h3>Cumplidas <span class="muted">(${done.length})</span></h3>${done.length ? `<ul class="acts">${done.map(row).join('')}</ul>` : '<p class="muted small">Ninguna todavía.</p>'}</div>
+        <div><h3>Pendientes <span class="muted">(${todo.length})</span></h3>${todo.length ? `<ul class="acts">${todo.map(row).join('')}</ul>` : '<p class="muted small">¡Cumpliste todas!</p>'}</div>
+      </div>
+      <h3 style="margin-top:20px">Bonificaciones</h3>
+      <ul class="acts">${ev.bonuses.map(b => row({ ...b, key: 'bonus-' + b.key })).join('')}</ul>
+      <p class="muted small" style="margin-top:6px">El peso se compara con el promedio de la semana anterior con pesajes, para que una variación de un día no cuente. Solo se aplica la mayor bonificación de peso.</p>
+      <dl class="plan-list week-total">
+        <div><dt>Acciones</dt><dd>${esc(pts(actPts))}</dd></div><div><dt>Bonificaciones</dt><dd>${esc(pts(bonPts))}</dd></div><div class="tot"><dt>Total semanal</dt><dd>${esc(pts(ev.total))}</dd></div>
+      </dl>
+      <div class="week-foot">${foot}</div>`;
+  }
+
+  function closeWeek() {
+    const ws = ui.rWeek;
+    let rec;
+    try { rec = Store.closeWeek(ws, draftOf(ws)); } catch (err) { toast(err.message); return; }
+    delete manualDraft[ws];
+    const next = R.pendingWeeks(Store.get())[0];
+    toast(rec.total ? `Semana cerrada: +${pts(rec.total)}.` : 'Semana cerrada, sin puntos esta vez.', { action: 'Deshacer', onAction: () => {
+      if (Store.reopenWeek(ws)) { ui.rWeek = ws; render(); } else toast('No se puede deshacer: esos puntos ya se usaron en un canje.');
+    } });
+    if (next) { ui.rWeek = next; render(); }
+    const b = $('[data-action="r-close-week"]') || $('#r-week-sel'); if (b) b.focus({ preventScroll: true });
+  }
+
+  const rewardRow = r => {
+    const bal = R.balance(Store.get()), short = r.cost - bal;
+    return `<li class="rw"><div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}</div>
+      <span class="rw-cost">${esc(pts(r.cost))}</span>
+      <button type="button" class="btn sm primary" data-redeem="${esc(r.id)}" ${short > 0 ? 'disabled' : ''} aria-label="Canjear ${esc(r.name)} por ${esc(pts(r.cost))}">Canjear</button></li>`;
+  };
+
+  function renderRCatalog(s) {
+    const bal = R.balance(s);
+    $('#r-balance').innerHTML = `Saldo: <b>${esc(pts(bal))}</b>`;
+    const el = $('#r-catalog');
+    if (!s.rewards.length) {
+      el.innerHTML = `<p class="chart-empty" style="height:auto;padding:28px">Todavía no hay recompensas. Creá la primera con el formulario, o empezá con algunos ejemplos que después podés cambiar.</p>
+        <div class="row-btns" style="margin-top:12px"><button type="button" class="btn" data-action="r-examples">Agregar recompensas de ejemplo</button></div>`;
+      return;
+    }
+    el.innerHTML = R.CATEGORIES.map(cat => {
+      const list = s.rewards.filter(r => r.category === cat).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+      if (!list.length) return '';
+      return `<h3 class="rw-cat">${esc(cat)}</h3><ul class="rw-list">${list.map(r => {
+        const short = r.cost - bal;
+        return `<li class="rw"><div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}
+            ${short > 0 ? `<span class="muted small">Te faltan ${esc(pts(short))}</span>` : ''}</div>
+          <span class="rw-cost">${esc(pts(r.cost))}</span>
+          <div class="rw-acts"><button type="button" class="btn sm primary" data-redeem="${esc(r.id)}" ${short > 0 ? 'disabled' : ''} aria-label="Canjear ${esc(r.name)} por ${esc(pts(r.cost))}">Canjear</button>
+            <button type="button" class="btn sm ghost" data-edit="reward" data-id="${esc(r.id)}" aria-label="Editar ${esc(r.name)}">Editar</button>
+            <button type="button" class="btn sm ghost danger" data-del="reward" data-id="${esc(r.id)}" aria-label="Eliminar ${esc(r.name)}">Eliminar</button></div></li>`;
+      }).join('')}</ul>`;
+    }).join('');
+  }
+
+  async function redeemReward(id) {
+    const s = Store.get(), r = s.rewards.find(x => x.id === id);
+    if (!r) return;
+    const bal = R.balance(s);
+    if (bal < r.cost) { toast(`Te faltan ${pts(r.cost - bal)} para canjear «${r.name}».`); return; }
+    if (!await confirmDlg('¿Canjear recompensa?', `Vas a canjear <b>${esc(r.name)}</b> por ${esc(pts(r.cost))}. Tu saldo va a quedar en ${esc(pts(bal - r.cost))}.`, 'Canjear')) return;
+    let e;
+    try { e = Store.redeem(id); } catch (err) { toast(err.message); return; }
+    toast(`¡Disfrutá ${r.name}! Se descontaron ${pts(r.cost)}.`, { action: 'Deshacer', onAction: () => { Store.undoRedeem(e.id); } });
+  }
+
+  function makeRewardCrud() {
+    const form = $('#r-form'), E = form.elements, title = $('#r-form-title'), submit = $('#r-submit'), cancel = $('#r-cancel');
+    E.category.innerHTML = R.CATEGORIES.map(c => `<option>${esc(c)}</option>`).join('');
+    const c = { editId: null };
+    c.reset = () => {
+      form.reset(); c.editId = null;
+      title.textContent = 'Nueva recompensa'; submit.textContent = 'Guardar recompensa'; cancel.hidden = true;
+      showErrors(form, 'r', {});
+    };
+    c.edit = id => {
+      const it = Store.get().rewards.find(x => x.id === id);
+      if (!it) return;
+      if (ui.rTab !== 'catalogo') goTab('catalogo');
+      c.editId = id;
+      E.name.value = it.name; E.category.value = it.category; E.cost.value = String(it.cost); E.description.value = it.description || '';
+      title.textContent = `Editar «${it.name}»`; submit.textContent = 'Guardar cambios'; cancel.hidden = false;
+      showErrors(form, 'r', {});
+      form.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+      E.name.focus({ preventScroll: true });
+    };
+    cancel.addEventListener('click', () => c.reset());
+    form.addEventListener('keydown', e => { if (e.key === 'Escape' && c.editId) c.reset(); });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validateReward(readForm(form));
+      showErrors(form, 'r', r.errors);
+      if (!r.ok) return;
+      const wasEdit = !!c.editId;
+      try { Store.saveReward(r.value, c.editId); } catch (err) { toast(err.message); return; }
+      toast(wasEdit ? 'Recompensa actualizada.' : `Recompensa «${r.value.name}» agregada.`);
+      c.reset();
+      E.name.focus();
+    });
+    return c;
+  }
+  let rCrud;
+
+  async function deleteReward(id) {
+    const it = Store.get().rewards.find(x => x.id === id);
+    if (!it) return;
+    if (!await confirmDlg('¿Eliminar recompensa?', `Se eliminará «${esc(it.name)}» del catálogo. Los canjes que ya hiciste quedan en el historial.`, 'Eliminar', true)) return;
+    const removed = Store.removeReward(id);
+    if (rCrud.editId === id) rCrud.reset();
+    toast('Recompensa eliminada.', { action: 'Deshacer', onAction: () => Store.restoreReward(removed) });
+  }
+
+  // Progresión
+  let levelsDirty = false;
+  function buildLevelRows() {
+    $('#lv-rows').innerHTML = Array.from({ length: R.N_LEVELS }, (_, i) => `<div class="lv-row"><span class="lvl-n" aria-hidden="true">${i + 1}</span>
+      <div class="field"><label for="lv-name${i}">Nombre<span class="sr-only"> del nivel ${i + 1}</span></label><input id="lv-name${i}" name="name${i}" type="text" maxlength="40" autocomplete="off"><p class="err" id="lv-name${i}-err"></p></div>
+      <div class="field"><label for="lv-weight${i}">${i === 0 ? 'Peso inicial' : 'Umbral'} <span class="unit">kg</span><span class="sr-only"> del nivel ${i + 1}</span></label><input id="lv-weight${i}" name="weight${i}" type="text" inputmode="decimal" autocomplete="off" ${i === 0 ? 'disabled' : ''}><p class="err" id="lv-weight${i}-err"></p></div></div>`).join('');
+  }
+  function fillLevelsForm(force) {
+    const s = Store.get(), f = $('#lv-form').elements, info = R.levelInfo(s);
+    for (let i = 0; i < R.N_LEVELS; i++) {
+      if (!levelsDirty || force) {
+        f['name' + i].value = s.levels[i].name;
+        if (i > 0) f['weight' + i].value = U.toInput(s.levels[i].weight);
+      }
+      f['weight' + i].placeholder = info.ok ? U.fmt(info.th[i], 1) : '';
+    }
+    f.weight0.value = info.start != null ? U.toInput(info.start) : '';
+    if (force) { levelsDirty = false; showErrors($('#lv-form'), 'lv', {}); }
+    $('#lv-base').innerHTML = `Peso inicial: <b>${info.start != null ? esc(U.fmt(info.start, 1)) + ' kg' : 'sin definir'}</b> · Peso objetivo: <b>${info.target != null ? esc(U.fmt(info.target, 1)) + ' kg' : 'sin definir'}</b> · <a href="#objetivos">Cambiarlos en Objetivos</a>`;
+  }
+
+  function renderRLevels(s) {
+    const info = R.levelInfo(s);
+    $('#r-next').innerHTML = levelNextHTML(info);
+    const got = new Map(s.milestones.map(m => [m.level, m]));
+    $('#r-levels').innerHTML = !info.ok ? '' : info.names.map((name, i) => {
+      const ms = got.get(i), isNow = !!info.cur && i === info.level;
+      const reached = !!info.cur && i <= info.level;
+      const cls = isNow ? 'now' : reached || ms ? 'got' : 'locked';
+      let st;
+      if (isNow) st = '<span class="tag now-tag">Nivel actual</span>';
+      else if (ms) st = `<span class="tag ok-tag">Desbloqueado el ${esc(U.fmtDate(ms.date))}</span>`;
+      else if (reached) st = '<span class="tag ok-tag">Punto de partida</span>';
+      else if (i === info.next && info.cur) st = `<span class="tag">Faltan ${esc(U.fmt(info.toNext, 1))} kg</span>`;
+      else st = '<span class="tag">Bloqueado</span>';
+      const req = i === 0 ? `Inicio · ${U.fmt(info.th[0], 1)} kg` : `${U.fmt(info.th[i], 1)} kg o ${info.dir < 0 ? 'menos' : 'más'}`;
+      return `<li class="lvl ${cls}"${isNow ? ' aria-current="step"' : ''}><span class="lvl-n">${i + 1}</span>
+        <div class="lvl-body"><b>${esc(name)}</b><span class="muted small">${esc(req)}${ms && !isNow ? ` · con ${esc(U.fmt(ms.weight, 1))} kg` : ''}</span></div>${st}</li>`;
+    }).join('');
+    fillLevelsForm(false);
+  }
+
+  function setupLevels() {
+    buildLevelRows();
+    const form = $('#lv-form');
+    form.addEventListener('input', () => { levelsDirty = true; });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validateLevels(readForm(form));
+      showErrors(form, 'lv', r.errors);
+      if (!r.ok) return;
+      const before = Store.get().milestones.length;
+      Store.setLevels(r.value);
+      fillLevelsForm(true);
+      toast('Niveles guardados.' + (Store.get().milestones.length > before ? ' Desbloqueaste nuevos niveles con tus pesajes.' : ''));
+    });
+  }
+
+  /** Aviso al desbloquear un nivel nuevo con un pesaje. */
+  function levelToast(beforeLevels) {
+    const add = Store.get().milestones.filter(m => !beforeLevels.has(m.level));
+    if (!add.length) return;
+    const top = add[add.length - 1];
+    toast(`¡Nivel ${top.level + 1} desbloqueado: ${top.name}!`, { action: 'Ver', onAction: () => { ui.rTab = 'progresion'; saveUI(); location.hash = 'recompensas'; render(); } });
+  }
+
   // ---------------------------------------------------------------- Objetivos
   let goalsDirty = false;
   function fillGoalsForm(force) {
@@ -950,7 +1230,7 @@
         ${start == null ? '<p class="muted small" style="margin-top:10px">Indicá el peso inicial o registrá una medición para calcular el ritmo.</p>' : ''}`;
     }
     const upd = s.updatedAt ? new Date(s.updatedAt) : null;
-    $('#data-stats').textContent = `${s.measurements.length} mediciones, ${s.activities.length} registros de actividad y ${s.fasts.length} ayunos guardados` +
+    $('#data-stats').textContent = `${s.measurements.length} mediciones, ${s.activities.length} registros de actividad, ${s.fasts.length} ayunos y ${s.rewards.length} recompensas guardados` +
       (upd ? ` · último cambio ${U.fmtDate(U.dateToISO(upd))} ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')}` : '') + '.';
   }
 
@@ -998,7 +1278,8 @@
       return;
     }
     fillGoalsForm(true);
-    toast(`Importados: ${sum.measurements} mediciones, ${sum.activities} registros de actividad y ${sum.fasts} ayunos.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
+    fillLevelsForm(true);
+    toast(`Importados: ${sum.measurements} mediciones, ${sum.activities} registros de actividad y ${sum.fasts} ayunos${sum.rewards ? ', con puntos y recompensas' : ''}.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
     if (sum.skipped.length) {
       await ask({ title: `${sum.skipped.length} filas omitidas`, buttons: [{ label: 'Entendido', value: 'ok', kind: 'primary' }],
         body: `<p class="muted">Estas filas tenían datos inválidos y no se importaron:</p><ul class="small">${sum.skipped.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${sum.skipped.length > 12 ? `<p class="small muted">…y ${sum.skipped.length - 12} más.</p>` : ''}` });
@@ -1031,14 +1312,23 @@
       toast('Datos de ejemplo cargados.', hadData ? { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } } : {});
     },
     clear: async () => {
-      if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad, los ayunos y los objetivos guardados en este navegador.', 'Borrar todo', true)) return;
+      if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad, los ayunos, los objetivos, los puntos, las recompensas y los niveles guardados en este navegador.', 'Borrar todo', true)) return;
       const snap = Store.clear();
-      fillGoalsForm(true);
+      fillGoalsForm(true); fillLevelsForm(true);
       toast('Datos borrados.', { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } });
     },
     'more-m': () => { ui.mLimit += 40; renderMeasurements(); },
     'more-a': () => { ui.aLimit += 40; renderActivity(); },
     'toggle-periods': () => { ui.pAll = !ui.pAll; renderAnalysis(Store.get()); },
+    'r-close-week': closeWeek,
+    'r-toggle-ledger': () => { ui.rAll = !ui.rAll; renderRSummary(Store.get()); const b = $('[data-action="r-toggle-ledger"]'); if (b) b.focus(); },
+    'r-examples': () => { const n = Store.addExampleRewards(); toast(`${n} recompensas de ejemplo agregadas. Editalas a tu gusto.`); },
+    'lv-reset': async () => {
+      if (!await confirmDlg('¿Volver a los valores sugeridos?', 'Los nombres vuelven a los originales y los umbrales se reparten en partes iguales entre tu peso inicial y el objetivo. Los niveles ya desbloqueados siguen registrados.', 'Restablecer')) return;
+      const prev = JSON.parse(JSON.stringify(Store.get().levels));
+      Store.setLevels(R.defaultLevels()); fillLevelsForm(true);
+      toast('Niveles restablecidos.', { action: 'Deshacer', onAction: () => { Store.setLevels(prev); fillLevelsForm(true); } });
+    },
   };
 
   // ---------------------------------------------------------------- Eventos globales
@@ -1059,8 +1349,10 @@
       if (t.dataset.metric) { ui.scMetric = t.dataset.metric; saveUI(); renderAnalysis(Store.get()); $(`[data-metric="${t.dataset.metric}"]`).focus(); return; }
       if (t.dataset.fastTarget) { applyFastTarget('target', Number(t.dataset.fastTarget)); return; }
       if (t.dataset.fastSet) { applyFastTarget('set', Number(t.dataset.fastSet)); return; }
-      if (t.dataset.edit) { ({ measurement: mCrud, activity: aCrud, fast: fCrud })[t.dataset.edit].edit(t.dataset.id); return; }
-      if (t.dataset.del) { if (t.dataset.del === 'fast') deleteFast(t.dataset.id); else deleteRecord(t.dataset.del, t.dataset.id); return; }
+      if (t.dataset.edit) { ({ measurement: mCrud, activity: aCrud, fast: fCrud, reward: rCrud })[t.dataset.edit].edit(t.dataset.id); return; }
+      if (t.dataset.del) { if (t.dataset.del === 'fast') deleteFast(t.dataset.id); else if (t.dataset.del === 'reward') deleteReward(t.dataset.id); else deleteRecord(t.dataset.del, t.dataset.id); return; }
+      if (t.dataset.redeem) { redeemReward(t.dataset.redeem); return; }
+      if (t.dataset.rgo) { goTab(t.dataset.rgo); return; }
       if (t.dataset.day) {
         const a = Store.get().activities.find(x => x.date === t.dataset.day);
         if (a) aCrud.edit(a.id);
@@ -1077,6 +1369,15 @@
         form.elements.h.focus(); return;
       }
       applyFastTarget(form.dataset.fastCustom, Math.round(v * 10) / 10);
+    });
+    document.addEventListener('change', e => {
+      const t = e.target;
+      if (t.id === 'r-week-sel') { ui.rWeek = t.value; renderRWeek(Store.get()); $('#r-week-sel').focus(); return; }
+      if (t.dataset && t.dataset.manual) {
+        draftOf(ui.rWeek)[t.dataset.manual] = t.checked;
+        renderRWeek(Store.get());
+        const b = $(`[data-manual="${t.dataset.manual}"]`); if (b) b.focus();
+      }
     });
     $('#import-file').addEventListener('change', e => {
       const f = e.target.files[0];
@@ -1121,8 +1422,10 @@
     mCrud = makeCrud('measurement', 'm', { newTitle: 'Nueva medición', save: 'Guardar medición', one: 'medición', saved: 'Medición guardada.' });
     aCrud = makeCrud('activity', 'a', { newTitle: 'Nuevo registro', save: 'Guardar actividad', one: 'actividad', saved: 'Actividad guardada.' });
     fCrud = makeFastCrud();
-    mCrud.reset(); aCrud.reset(); fCrud.reset();
+    rCrud = makeRewardCrud();
+    mCrud.reset(); aCrud.reset(); fCrud.reset(); rCrud.reset();
     setupGoals();
+    setupLevels();
     bindEvents();
     Store.subscribe(() => { render(); setTitle(); });
     fillGoalsForm(true);

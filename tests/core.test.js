@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const U = require('../js/utils.js');
+const R = require('../js/rewards.js');
 const Store = require('../js/store.js');
 const A = require('../js/analytics.js');
 
@@ -192,4 +193,114 @@ test('sueño en el registro diario, CSV y análisis', () => {
   assert.ok(c.n >= 4 && c.r != null);
   assert.ok(Store.validateGoals({ sleepH: '7,5', fastH: '168' }).ok);
   assert.ok(Store.validateGoals({ fastH: '200' }).errors.fastH);
+});
+
+// ---------- Recompensas ----------
+const lastMonday = k => U.addDays(R.weekStart(U.todayISO()), -7 * k);
+const addM = (date, v) => Store.save('measurement', Store.validate('measurement', { date: U.fmtDate(date), ...v }, { importing: true }).value);
+const addA = (date, v) => Store.save('activity', Store.validate('activity', { date: U.fmtDate(date), ...v }, { importing: true }).value);
+
+test('evaluación semanal: acciones automáticas, manuales y bonificaciones', () => {
+  Store.clear();
+  Store.setGoals({ profile: {}, goals: { steps: 8000 } });
+  const prev = lastMonday(2), ws = lastMonday(1);
+  addM(prev, { weight: '90', waist: '100' });
+  addM(ws, { weight: '89', waist: '99' });
+  addM(U.addDays(ws, 3), { weight: '88,8' });
+  [0, 1, 2, 3].forEach(i => addA(U.addDays(ws, i), { steps: '9000', weightsMin: i < 3 ? '45' : '0', karateHours: i === 3 ? '1,5' : '0' }));
+  const ev = R.weekEval(Store.get(), ws, { diet: true });
+  const by = Object.fromEntries(ev.items.map(x => [x.key, x]));
+  assert.equal(by.weight.pts, 10); assert.equal(by.measures.pts, 10);
+  assert.equal(by.diet.pts, 50); assert.equal(by.water.pts, 0);
+  assert.equal(by.exercise.pts, 30); assert.equal(by.karate.pts, 15); assert.equal(by.activity.pts, 20);
+  const b = Object.fromEntries(ev.bonuses.map(x => [x.key, x]));
+  assert.equal(b.weight.pts, 35, 'bajó 1,1 kg en promedio: solo la mayor bonificación de peso');
+  assert.equal(b.waist.pts, 30);
+  assert.equal(b.streak.pts, 0);
+  assert.equal(ev.total, 10 + 10 + 50 + 30 + 15 + 20 + 35 + 30);
+  assert.ok(!ev.inProgress);
+});
+
+test('karate suma por sesión hasta 3 y el peso estable da la bonificación de mantener', () => {
+  Store.clear();
+  const prev = lastMonday(2), ws = lastMonday(1);
+  addM(prev, { weight: '80' }); addM(ws, { weight: '80,1' });
+  for (let i = 0; i < 5; i++) addA(U.addDays(ws, i), { karateHours: '1' });
+  const ev = R.weekEval(Store.get(), ws);
+  assert.equal(ev.items.find(x => x.key === 'karate').pts, 45);
+  assert.equal(ev.bonuses.find(x => x.key === 'weight').pts, 10);
+});
+
+test('4 semanas seguidas con pesaje dan la bonificación de seguimiento', () => {
+  Store.clear();
+  for (let k = 4; k >= 1; k--) addM(lastMonday(k), { weight: String(90 - k) });
+  assert.equal(R.weighStreak(Store.get(), lastMonday(1)), 4);
+  assert.equal(R.weekEval(Store.get(), lastMonday(1)).bonuses.find(x => x.key === 'streak').pts, 100);
+});
+
+test('cerrar semana una sola vez, canjes con saldo y deshacer', () => {
+  Store.clear();
+  const ws = lastMonday(1);
+  addM(ws, { weight: '85' });
+  const rec = Store.closeWeek(ws, { diet: true, water: true });
+  assert.equal(rec.total, 10 + 50 + 15);
+  assert.equal(R.balance(Store.get()), 75);
+  assert.throws(() => Store.closeWeek(ws, { diet: true }), /ya fue evaluada/);
+  assert.throws(() => Store.closeWeek(R.weekStart(U.todayISO())), /no terminó/);
+  assert.equal(R.balance(Store.get()), 75, 'repetir no duplica puntos');
+
+  const bad = Store.validateReward({ name: '', category: 'X', cost: '0' });
+  assert.ok(bad.errors.name && bad.errors.category && bad.errors.cost);
+  const cheap = Store.saveReward(Store.validateReward({ name: 'Libro', category: 'Libros', cost: '50' }).value);
+  const pricey = Store.saveReward(Store.validateReward({ name: 'Videojuego', category: 'Videojuegos', cost: '1.500' }).value);
+  assert.equal(pricey.cost, 1500);
+  assert.throws(() => Store.redeem(pricey.id), /Te faltan/);
+  const e = Store.redeem(cheap.id);
+  assert.equal(R.balance(Store.get()), 25);
+  assert.throws(() => Store.redeem(cheap.id), /Te faltan/);
+  assert.equal(Store.reopenWeek(ws), false, 'no se deshace si los puntos ya se gastaron');
+  assert.ok(Store.undoRedeem(e.id));
+  assert.ok(Store.reopenWeek(ws));
+  assert.equal(R.balance(Store.get()), 0);
+  Store.saveReward({ ...cheap, cost: 60 }, cheap.id);
+  assert.equal(Store.get().rewards.find(r => r.id === cheap.id).cost, 60);
+  assert.ok(Store.removeReward(cheap.id));
+  assert.equal(Store.get().rewards.length, 1);
+});
+
+test('niveles por peso: umbrales, nivel actual, retroceso e hitos permanentes', () => {
+  Store.clear();
+  Store.setGoals({ profile: { startWeight: 100, targetWeight: 86, startDate: lastMonday(6), targetDate: U.addDays(U.todayISO(), 90) }, goals: {} });
+  assert.deepEqual(R.thresholds(Store.get().levels, 100, 86), [100, 98, 96, 94, 92, 90, 88, 86]);
+  addM(lastMonday(3), { weight: '95,5' });
+  let info = R.levelInfo(Store.get());
+  assert.equal(info.level, 2); assert.equal(info.next, 3); assert.equal(info.toNext, 1.5);
+  assert.deepEqual(Store.get().milestones.map(m => m.level), [1, 2]);
+  addM(lastMonday(2), { weight: '97' }); // sube de peso: el nivel actual retrocede, los hitos quedan
+  info = R.levelInfo(Store.get());
+  assert.equal(info.level, 1);
+  assert.deepEqual(Store.get().milestones.map(m => m.level), [1, 2]);
+
+  // Umbrales personalizados: los vacíos se reparten entre los fijados.
+  const f = { name0: 'A', name1: 'B', name2: 'C', name3: 'D', name4: 'E', name5: 'F', name6: 'G', name7: 'H', weight4: '89' };
+  const ok = Store.validateLevels(f);
+  assert.ok(ok.ok);
+  assert.deepEqual(R.thresholds(ok.value, 100, 86), [100, 97.3, 94.5, 91.8, 89, 88, 87, 86]);
+  assert.ok(Store.validateLevels({ ...f, weight5: '95' }).errors.weight5, 'los umbrales tienen que bajar');
+  assert.ok(Store.validateLevels({ ...f, name3: '' }).errors.name3);
+  Store.setLevels(ok.value);
+  assert.equal(Store.get().levels[1].name, 'B');
+});
+
+test('recompensas y puntos viajan en el respaldo JSON', () => {
+  Store.sample();
+  const s = Store.get();
+  assert.ok(s.rewards.length && s.evaluations.length && s.ledger.length);
+  const bal = R.balance(s), json = Store.exportJSON();
+  Store.clear();
+  Store.importText(json, 'r.json', 'replace');
+  assert.equal(R.balance(Store.get()), bal);
+  assert.equal(Store.get().rewards.length, s.rewards.length);
+  Store.importText(json, 'r.json', 'merge');
+  assert.equal(R.balance(Store.get()), bal, 'combinar no duplica movimientos');
 });

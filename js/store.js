@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const U = root.U;
+  const R = root.R || (typeof require !== 'undefined' ? require('./rewards.js') : null);
   const KEY = 'avance.data.v1';
 
   const FIELDS = {
@@ -32,6 +33,11 @@
     measurements: [],
     activities: [],
     fasts: [],
+    rewards: [],      // { id, name, description, category, cost, createdAt }
+    ledger: [],       // movimientos de puntos: { id, type: 'earn'|'spend', amount, date, week, rewardId, description, createdAt }
+    evaluations: [],  // semanas cerradas: { week, items, bonuses, total, evaluatedAt }
+    levels: R.defaultLevels(), // { name, weight|null (automático) }
+    milestones: [],   // niveles desbloqueados: { level, name, threshold, weight, date }
     updatedAt: null,
   });
 
@@ -177,6 +183,176 @@
     return open.length > 1 ? out.filter(f => f.end || f === open[open.length - 1]) : out;
   }
 
+  // ---------- Recompensas, puntos y niveles ----------
+  const arr = v => Array.isArray(v) ? v : [];
+  const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  const idOf = r => (r && typeof r.id === 'string' && r.id) || U.uid();
+  const posInt = v => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= 1e7 ? n : null; };
+
+  function validateReward(raw) {
+    const errors = {}, v = {};
+    raw = raw || {};
+    const name = String(raw.name == null ? '' : raw.name).trim();
+    if (!name) errors.name = 'Ingresá el nombre de la recompensa.';
+    else if (name.length > 80) errors.name = 'El nombre puede tener hasta 80 caracteres.';
+    v.name = name.slice(0, 80);
+    const d = String(raw.description == null ? '' : raw.description).trim();
+    if (d.length > 300) errors.description = 'La descripción puede tener hasta 300 caracteres.';
+    v.description = d.slice(0, 300);
+    v.category = R.CATEGORIES.includes(raw.category) ? raw.category : null;
+    if (!v.category) errors.category = 'Elegí una categoría.';
+    v.cost = num({ k: 'cost', label: 'Costo', unit: 'puntos', min: 1, max: 1000000, int: true }, raw.cost, errors);
+    if (v.cost == null && !errors.cost) errors.cost = 'Indicá el costo en puntos.';
+    return { value: v, errors, ok: !hasErrors(errors) };
+  }
+
+  /** Valida nombres y umbrales del formulario de niveles (name0…name7, weight1…weight7). */
+  function validateLevels(raw) {
+    const errors = {}, levels = [];
+    for (let i = 0; i < R.N_LEVELS; i++) {
+      const name = String(raw['name' + i] == null ? '' : raw['name' + i]).trim();
+      if (!name) errors['name' + i] = 'Poné un nombre.';
+      else if (name.length > 40) errors['name' + i] = 'Hasta 40 caracteres.';
+      const weight = i === 0 ? null : num({ k: 'weight' + i, label: 'Umbral', unit: 'kg', min: 20, max: 400, dec: 1 }, raw['weight' + i], errors);
+      levels.push({ name: name.slice(0, 40), weight });
+    }
+    const { start, target } = R.base(state);
+    if (start != null && target != null && start !== target && !Object.keys(errors).some(k => k.startsWith('weight'))) {
+      const th = R.thresholds(levels, start, target), dir = Math.sign(target - start);
+      for (let i = 1; i < th.length; i++) {
+        if ((th[i] - th[i - 1]) * dir > 0) continue;
+        const k = levels[i].weight != null || i === th.length - 1 ? i : levels.findIndex((l, j) => j > i && l.weight != null);
+        errors['weight' + (k > 0 ? k : i)] = `Cada nivel tiene que pedir un peso ${dir < 0 ? 'menor' : 'mayor'} que el anterior (nivel ${i}: ${U.fmt(th[i - 1], 1)} kg).`;
+        break;
+      }
+    }
+    return { value: levels, errors, ok: !hasErrors(errors) };
+  }
+
+  function cleanEntry(e) {
+    if (!e || (e.type !== 'earn' && e.type !== 'spend')) return null;
+    const amount = posInt(e.amount), date = U.parseDMY(e.date);
+    if (!amount || !date) return null;
+    return { id: idOf(e), type: e.type, amount, date, week: U.parseDMY(e.week) || null,
+      rewardId: typeof e.rewardId === 'string' ? e.rewardId : null, description: str(e.description, 200),
+      createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(date).toISOString() };
+  }
+  const cleanRow = x => ({ key: str(x && x.key, 30), label: str(x && x.label, 120), detail: str(x && x.detail, 200),
+    pts: Math.max(0, Math.round(Number(x && x.pts) || 0)), max: Math.max(0, Math.round(Number(x && x.max) || 0)), done: !!(x && x.done) });
+  function cleanEval(e) {
+    const week = e && U.parseDMY(e.week);
+    if (!week || U.weekday(week) !== 0) return null;
+    return { week, items: arr(e.items).map(cleanRow), bonuses: arr(e.bonuses).map(cleanRow),
+      total: Math.max(0, Math.round(Number(e.total) || 0)), evaluatedAt: typeof e.evaluatedAt === 'string' ? e.evaluatedAt : null };
+  }
+  function cleanLevels(l) {
+    const def = R.defaultLevels();
+    if (!Array.isArray(l) || l.length !== R.N_LEVELS) return def;
+    return l.map((x, i) => {
+      const w = x && typeof x.weight === 'number' && x.weight >= 20 && x.weight <= 400 && i > 0 ? Number(x.weight.toFixed(1)) : null;
+      return { name: str(x && x.name, 40) || def[i].name, weight: w };
+    });
+  }
+  function cleanMilestone(m) {
+    const level = m && Number(m.level), date = m && U.parseDMY(m.date);
+    if (!Number.isInteger(level) || level < 1 || level >= R.N_LEVELS || !date) return null;
+    return { level, name: str(m.name, 40), threshold: Number(m.threshold) || null, weight: Number(m.weight) || null, date };
+  }
+  const uniqBy = (list, key) => [...new Map(list.map(x => [key(x), x])).values()];
+  /** Toma rewards, ledger, evaluations, levels y milestones de un objeto (guardado o importado) y los valida. */
+  function sanitizeRewards(obj) {
+    return {
+      rewards: uniqBy(arr(obj.rewards).map(r => {
+        const res = validateReward({ ...(r || {}), category: r && R.CATEGORIES.includes(r.category) ? r.category : 'Otros' });
+        return res.ok ? { id: idOf(r), ...res.value, createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString() } : null;
+      }).filter(Boolean), x => x.id),
+      ledger: uniqBy(arr(obj.ledger).map(cleanEntry).filter(Boolean), x => x.id),
+      evaluations: uniqBy(arr(obj.evaluations).map(cleanEval).filter(Boolean), x => x.week).sort((a, b) => a.week.localeCompare(b.week)),
+      levels: cleanLevels(obj.levels),
+      milestones: uniqBy(arr(obj.milestones).map(cleanMilestone).filter(Boolean), x => x.level).sort((a, b) => a.level - b.level),
+    };
+  }
+  const REWARD_KEYS = ['rewards', 'ledger', 'evaluations', 'levels', 'milestones'];
+
+  function saveReward(value, id) {
+    let item;
+    if (id) {
+      item = state.rewards.find(x => x.id === id);
+      if (!item) throw new Error('La recompensa ya no existe.');
+      Object.assign(item, value);
+    } else {
+      item = { id: U.uid(), ...value, createdAt: new Date().toISOString() };
+      state.rewards.push(item);
+    }
+    commit();
+    return item;
+  }
+  function removeReward(id) {
+    const i = state.rewards.findIndex(x => x.id === id);
+    if (i < 0) return null;
+    const [item] = state.rewards.splice(i, 1);
+    commit();
+    return item;
+  }
+  function restoreReward(item) {
+    if (state.rewards.some(x => x.id === item.id)) return false;
+    state.rewards.push(item); commit(); return true;
+  }
+  function addExampleRewards() {
+    const have = new Set(state.rewards.map(r => r.name.toLowerCase()));
+    const add = R.EXAMPLE_REWARDS.filter(r => !have.has(r.name.toLowerCase()))
+      .map(r => ({ id: U.uid(), ...r, createdAt: new Date().toISOString() }));
+    state.rewards.push(...add);
+    commit();
+    return add.length;
+  }
+
+  /** Canjea una recompensa: verifica el saldo, descuenta los puntos y registra el movimiento. */
+  function redeem(rewardId) {
+    const r = state.rewards.find(x => x.id === rewardId);
+    if (!r) throw new Error('La recompensa ya no existe.');
+    const bal = R.balance(state);
+    if (bal < r.cost) throw new Error(`Te faltan ${U.fmt(r.cost - bal, 0)} puntos para canjear «${r.name}».`);
+    const e = { id: U.uid(), type: 'spend', amount: r.cost, date: U.todayISO(), week: null, rewardId: r.id,
+      description: `Canje: ${r.name}`, createdAt: new Date().toISOString() };
+    state.ledger.push(e);
+    commit();
+    return e;
+  }
+  function undoRedeem(entryId) {
+    const i = state.ledger.findIndex(e => e.id === entryId && e.type === 'spend');
+    if (i < 0) return false;
+    state.ledger.splice(i, 1); commit(); return true;
+  }
+
+  /** Cierra una semana terminada: guarda la evaluación y suma sus puntos una sola vez. */
+  function closeWeek(ws, manual = {}) {
+    ws = R.weekStart(ws);
+    if (R.evaluation(state, ws) || state.ledger.some(e => e.type === 'earn' && e.week === ws)) throw new Error('Esa semana ya fue evaluada.');
+    const ev = R.weekEval(state, ws, manual);
+    if (ev.inProgress) throw new Error('La semana todavía no terminó.');
+    const pick = ({ key, label, detail, pts, max, done }) => ({ key, label, detail, pts, max, done });
+    const rec = { week: ws, items: ev.items.map(pick), bonuses: ev.bonuses.map(pick), total: ev.total, evaluatedAt: new Date().toISOString() };
+    state.evaluations.push(rec);
+    state.evaluations.sort((a, b) => a.week.localeCompare(b.week));
+    if (ev.total > 0) state.ledger.push({ id: U.uid(), type: 'earn', amount: ev.total, date: U.todayISO(), week: ws, rewardId: null,
+      description: `Semana del ${U.fmtDate(ws)} al ${U.fmtDate(ev.end)}`, createdAt: rec.evaluatedAt });
+    commit();
+    return rec;
+  }
+  /** Deshace el cierre de una semana, salvo que esos puntos ya se hayan gastado. */
+  function reopenWeek(ws) {
+    const rec = R.evaluation(state, ws);
+    if (!rec) return false;
+    const earn = state.ledger.find(e => e.type === 'earn' && e.week === ws);
+    if (earn && R.balance(state) < earn.amount) return false;
+    state.evaluations = state.evaluations.filter(e => e !== rec);
+    if (earn) state.ledger = state.ledger.filter(e => e !== earn);
+    commit();
+    return true;
+  }
+  function setLevels(levels) { state.levels = cleanLevels(levels); commit(); }
+
   // ---------- Persistencia ----------
   const sortList = a => a.sort((x, y) => x.date.localeCompare(y.date));
   function sanitizeState(obj) {
@@ -201,6 +377,7 @@
       for (const k in res.value.profile) if (res.value.profile[k] != null && !res.errors[k]) s.profile[k] = res.value.profile[k];
       for (const k in res.value.goals) if (res.value.goals[k] != null && !res.errors[k]) s.goals[k] = res.value.goals[k];
     }
+    Object.assign(s, sanitizeRewards(obj));
     s.updatedAt = obj.updatedAt || null;
     return s;
   }
@@ -210,6 +387,7 @@
     try {
       const raw = root.localStorage.getItem(KEY);
       if (raw) state = sanitizeState(JSON.parse(raw));
+      if (R.syncMilestones(state)) persist();
     } catch (e) { available = false; console.warn('No se pudo leer el almacenamiento local', e); }
   }
   function persist() {
@@ -219,7 +397,7 @@
     catch (e) { available = false; console.warn('No se pudo guardar', e); return false; }
   }
   const emit = () => subs.forEach(f => { try { f(state); } catch (e) { console.error(e); } });
-  const commit = () => { const ok = persist(); emit(); return ok; };
+  const commit = () => { R.syncMilestones(state); const ok = persist(); emit(); return ok; };
 
   // ---------- CRUD ----------
   function save(kind, value, id) {
@@ -290,6 +468,7 @@
       app: 'avance', formato: 1, exportedAt: new Date().toISOString(),
       profile: state.profile, goals: state.goals,
       measurements: state.measurements, activities: state.activities, fasts: state.fasts,
+      rewards: state.rewards, ledger: state.ledger, evaluations: state.evaluations, levels: state.levels, milestones: state.milestones,
     }, null, 2);
   }
   const csvCell = v => {
@@ -371,11 +550,11 @@
     if (isJSON) {
       try { data = JSON.parse(text); } catch (e) { throw new Error('El archivo no es un JSON válido.'); }
       if (Array.isArray(data)) throw new Error('El JSON debe ser un objeto con "measurements" y/o "activities".');
-      if (!data || (!Array.isArray(data.measurements) && !Array.isArray(data.activities) && !Array.isArray(data.fasts)))
+      if (!data || (!Array.isArray(data.measurements) && !Array.isArray(data.activities) && !Array.isArray(data.fasts) && !Array.isArray(data.rewards) && !Array.isArray(data.ledger)))
         throw new Error('El JSON no tiene el formato esperado: faltan "measurements", "activities" o "fasts".');
     } else data = csvToRecords(text);
 
-    const summary = { measurements: 0, activities: 0, fasts: 0, skipped: [], profile: false };
+    const summary = { measurements: 0, activities: 0, fasts: 0, skipped: [], profile: false, rewards: false };
     const parsed = { measurement: new Map(), activity: new Map() };
     for (const kind of ['measurement', 'activity']) {
       (data[LIST[kind]] || []).forEach((r, i) => {
@@ -419,6 +598,20 @@
       const clean = sanitizeState({ profile: data.profile, goals: data.goals });
       const curEmpty = Object.values(state.profile).every(v => v == null);
       if (mode === 'replace' || curEmpty) { state.profile = clean.profile; state.goals = clean.goals; summary.profile = true; }
+    }
+    // Recompensas, puntos y niveles: solo si el JSON los trae. Reemplazar los toma tal cual; combinar une por id o semana.
+    if (isJSON && REWARD_KEYS.some(k => data[k] !== undefined)) {
+      const inc = sanitizeRewards(data);
+      if (mode === 'replace') Object.assign(state, inc);
+      else {
+        const merge = (cur, add, key) => uniqBy([...cur, ...add.filter(x => !cur.some(c => key(c) === key(x)))], key);
+        state.rewards = merge(state.rewards, inc.rewards, x => x.id);
+        state.ledger = merge(state.ledger, inc.ledger, x => x.id);
+        state.evaluations = merge(state.evaluations, inc.evaluations, x => x.week).sort((a, b) => a.week.localeCompare(b.week));
+        state.milestones = merge(state.milestones, inc.milestones, x => x.level).sort((a, b) => a.level - b.level);
+        if (Array.isArray(data.levels) && JSON.stringify(state.levels) === JSON.stringify(R.defaultLevels())) state.levels = inc.levels;
+      }
+      summary.rewards = true;
     }
     commit();
     summary.snapshot = snapshot;
@@ -477,11 +670,19 @@
     const lastEnd = fs.length ? U.dtMs(fs[fs.length - 1].end) : 0;
     if (began.getTime() > lastEnd) fs.push({ id: U.uid(), start: U.dateToDT(began).slice(0, 16), end: null, targetH: 16, notes: '' });
     state = {
-      version: 1,
+      ...empty(),
       profile: { startWeight: ms[0].weight, startDate: start, targetWeight: 83, targetDate: U.addDays(today, 84), height: 178 },
-      goals: { ...DEFAULT_GOALS },
-      measurements: ms, activities: as, fasts: fs, updatedAt: null,
+      measurements: ms, activities: as, fasts: fs,
     };
+    // Recompensas de ejemplo y las últimas seis semanas cerradas.
+    state.rewards = R.EXAMPLE_REWARDS.map(r => ({ id: U.uid(), ...r, createdAt: new Date().toISOString() }));
+    const prnd = U.rng(77);
+    for (const ws of R.recentWeeks(6).slice(1).reverse()) {
+      const ev = R.weekEval(state, ws, { diet: prnd() < 0.7, water: prnd() < 0.6 });
+      state.evaluations.push({ week: ws, items: ev.items, bonuses: ev.bonuses, total: ev.total, evaluatedAt: `${U.addDays(ws, 7)}T09:00:00.000Z` });
+      if (ev.total) state.ledger.push({ id: U.uid(), type: 'earn', amount: ev.total, date: U.addDays(ws, 7), week: ws, rewardId: null,
+        description: `Semana del ${U.fmtDate(ws)} al ${U.fmtDate(ev.end)}`, createdAt: `${U.addDays(ws, 7)}T09:00:00.000Z` });
+    }
     commit();
   }
 
@@ -495,6 +696,8 @@
     validate, validateGoals, save, remove, restore, setGoals,
     FAST_MAX_H, FAST_MAX_TARGET_H, validateFast, activeFast, saveFast, removeFast, restoreFast,
     exportJSON, exportCSV, importText, parseCSV, replaceAll, clear, sample,
+    validateReward, saveReward, removeReward, restoreReward, addExampleRewards, redeem, undoRedeem,
+    closeWeek, reopenWeek, validateLevels, setLevels,
   };
   root.Store = Store;
   if (typeof module !== 'undefined') module.exports = Store;
