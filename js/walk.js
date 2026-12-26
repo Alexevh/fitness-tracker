@@ -66,25 +66,57 @@
       story: 'Un anillo de piedra encierra una torre negra y lisa que se alza hacia el cielo. Alrededor, el valle parece cansado. Seguí de largo: el bosque que se ve al este tiene más para contarte.' },
     fangorn: { name: 'Fangorn', region: 'El Bosque de los Ents', x: 898, y: 672,
       story: 'Un bosque tan antiguo que el aire se siente espeso. Las raíces forman escalones y las ramas crujen como si hablaran despacio, muy despacio. Llegaste al corazón de lo salvaje con tus propios pasos.' },
+    rauros: { name: 'Rauros', region: 'Cascadas del Río Grande', x: 1125, y: 700,
+      story: 'El río se ensancha, pasa entre dos reyes de piedra enormes y de pronto se despeña con un rugido que se oye a leguas. La bruma moja la cara. Desde la colina de la orilla se ven tierras en todas direcciones.' },
+    cienagas: { name: 'Ciénagas de los Muertos', region: 'Tierras pardas', x: 1210, y: 620,
+      story: 'Charcos quietos, juncos grises y luces pálidas bajo el agua que es mejor no mirar. Cada paso se elige con cuidado. Lo atravesaste sin hundirte, y eso ya es una hazaña.' },
+    morannon: { name: 'La Puerta Negra', region: 'Morannon', x: 1244, y: 700,
+      story: 'Dos torres de vigía y un portón de hierro que cierra el paso entre las montañas. Desde las almenas nadie te ve, por ahora. Hasta acá llegan pocos caminantes, y vos sos uno de ellos.' },
+    baraddur: { name: 'Barad-dûr', region: 'Mordor', x: 1470, y: 740,
+      story: 'La torre más alta y oscura que hayas visto se pierde entre nubes de humo. El suelo está seco y la luz es rojiza. Llegaste al fondo del mapa, mucho más lejos de lo que creías posible a principio de mes.' },
+    osgiliath: { name: 'Osgiliath', region: 'Gondor', x: 1157, y: 808,
+      story: 'Una ciudad partida por el río: puentes rotos, cúpulas caídas y columnas que todavía se mantienen en pie. Entre las ruinas crecen flores. Alguna vez fue la capital de un reino; hoy es tu meta cumplida.' },
+    dolguldur: { name: 'Dol Guldur', region: 'Sur del Bosque Negro', x: 1180, y: 428,
+      story: 'Una colina pelada en medio del bosque, coronada de piedras negras. Los árboles se apartan de ella y los pájaros no cantan. Hace falta valor para llegar hasta acá, y lo tuviste día tras día.' },
+    pelargir: { name: 'Pelargir', region: 'Gondor', x: 1112, y: 945,
+      story: 'Un puerto viejo sobre el río, con muelles de piedra, barcos de velas blancas y olor a sal que ya llega desde el mar. Los marineros hablan de costas lejanas. El camino sigue hacia el oeste, junto a la bahía.' },
+    dolamroth: { name: 'Dol Amroth', region: 'Belfalas', x: 838, y: 996,
+      story: 'Un castillo blanco sobre un promontorio, con cisnes en los estandartes y el mar golpeando las rocas. Las gaviotas gritan arriba. Llegaste a la costa del sur caminando desde la Comarca.' },
+    fornost: { name: 'Fornost', region: 'Colinas del Norte', x: 560, y: 300,
+      story: 'Murallas cubiertas de pasto en lo alto de una colina: lo que queda de la ciudad de los reyes del norte. El viento silba entre las piedras. Desde acá se ve todo Eriador, verde y vacío.' },
+    annuminas: { name: 'Annúminas', region: 'Lago Evendim', x: 400, y: 224,
+      story: 'Torres caídas a orillas de un lago tranquilo, donde nace el Brandivino. El agua refleja el cielo como un espejo. Fue la primera capital del reino del norte; ahora es el final de tu viaje del mes.' },
   };
 
   /** Rutas desde Hobbiton: cada parada con la fracción del recorrido completo de esa ruta. */
+  const RING = [['hobbiton', 0], ['bree', 0.125], ['amonsul', 0.19], ['rivendell', 0.25], ['caradhras', 0.33], ['moria', 0.4167],
+    ['lorien', 0.5417], ['edoras', 0.7083], ['minastirith', 0.8333], ['cirithungol', 0.92], ['doom', 1]];
+  /** El camino del Anillo hasta una parada, con esa parada en la fracción `at` de la ruta nueva. */
+  const ringTo = (key, at) => {
+    const end = RING.findIndex(([k]) => k === key), f = at / RING[end][1];
+    return RING.slice(0, end + 1).map(([k, a]) => [k, Math.round(a * f * 10000) / 10000]);
+  };
   W.ROUTES = {
-    ring: { name: 'El camino del Anillo', stops: [['hobbiton', 0], ['bree', 0.125], ['amonsul', 0.19], ['rivendell', 0.25], ['caradhras', 0.33], ['moria', 0.4167],
-      ['lorien', 0.5417], ['edoras', 0.7083], ['minastirith', 0.8333], ['cirithungol', 0.92], ['doom', 1]] },
+    ring: { name: 'El camino del Anillo', stops: RING },
+    river: { name: 'Por el Río Grande y la Puerta Negra', stops: [...ringTo('lorien', 0.48), ['rauros', 0.64], ['cienagas', 0.78], ['morannon', 0.87], ['baraddur', 1]] },
+    osgiliath: { name: 'Río abajo hasta Osgiliath', stops: [...ringTo('lorien', 0.6), ['rauros', 0.82], ['osgiliath', 1]] },
+    dolguldur: { name: 'A la colina de la hechicería', stops: [...ringTo('lorien', 0.82), ['dolguldur', 1]] },
+    gondor: { name: 'Por Gondor hasta el mar', stops: [...ringTo('minastirith', 0.72), ['pelargir', 0.84], ['dolamroth', 1]] },
+    rohan: { name: 'Por las tierras de Rohan', stops: [['hobbiton', 0], ['bree', 0.2], ['tharbad', 0.45], ['helm', 0.72], ['isengard', 0.86], ['fangorn', 1]] },
     erebor: { name: 'Rumbo a la Montaña Solitaria', stops: [['hobbiton', 0], ['bree', 0.1], ['trolls', 0.2], ['rivendell', 0.27], ['highpass', 0.38], ['carrock', 0.47],
       ['beorn', 0.53], ['elfpath', 0.7], ['laketown', 0.9], ['erebor', 1]] },
-    west: { name: 'Hacia el oeste', stops: [['hobbiton', 0], ['michel', 0.35], ['towers', 0.7], ['havens', 1]] },
+    north: { name: 'Por el antiguo Reino del Norte', stops: [['hobbiton', 0], ['bree', 0.35], ['fornost', 0.65], ['annuminas', 1]] },
     oldforest: { name: 'Por el Bosque Viejo', stops: [['hobbiton', 0], ['buckland', 0.4], ['bombadil', 0.72], ['barrows', 1]] },
-    rohan: { name: 'Por las tierras de Rohan', stops: [['hobbiton', 0], ['bree', 0.2], ['tharbad', 0.45], ['helm', 0.72], ['isengard', 0.86], ['fangorn', 1]] },
+    west: { name: 'Hacia el oeste', stops: [['hobbiton', 0], ['michel', 0.35], ['towers', 0.7], ['havens', 1]] },
   };
-  /** Destinos que se pueden elegir como meta del mes. El viaje es la ruta hasta ese lugar. */
-  W.DESTS = [
-    { key: 'bree', route: 'ring' }, { key: 'rivendell', route: 'ring' }, { key: 'moria', route: 'ring' }, { key: 'lorien', route: 'ring' }, { key: 'edoras', route: 'ring' },
-    { key: 'minastirith', route: 'ring' }, { key: 'doom', route: 'ring' }, { key: 'erebor', route: 'erebor' }, { key: 'havens', route: 'west' },
-    { key: 'bombadil', route: 'oldforest' }, { key: 'barrows', route: 'oldforest' },
-    { key: 'helm', route: 'rohan' }, { key: 'isengard', route: 'rohan' }, { key: 'fangorn', route: 'rohan' },
-  ];
+  /**
+   * Destinos que se pueden elegir como meta del mes: todos los lugares menos Hobbiton, cada uno en la primera
+   * ruta que pasa por él. El viaje es esa ruta hasta ese lugar.
+   */
+  W.DESTS = [];
+  for (const [route, r] of Object.entries(W.ROUTES)) {
+    for (const [key] of r.stops) if (key !== 'hobbiton' && !W.DESTS.some(d => d.key === key)) W.DESTS.push({ key, route });
+  }
   W.isDest = key => W.DESTS.some(d => d.key === key);
   const jcache = {};
   /** Viaje hasta un destino: paradas con su fracción reescalada para que el destino sea 1. */

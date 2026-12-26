@@ -406,3 +406,15 @@ test('viaje: destino elegible por mes, con paradas reescaladas', () => {
   assert.ok(Math.abs(g.stops.find(s => s.key === 'rivendell').at - 0.3) < 1e-3);
   assert.equal(W.journey('havens').stops.length, 4);
 });
+
+test('viaje: todos los lugares menos Hobbiton son destinos, con ilustración propia', () => {
+  const keys = Object.keys(W.PLACES).filter(k => k !== 'hobbiton');
+  assert.deepEqual(W.DESTS.map(d => d.key).sort(), keys.sort());
+  for (const k of keys) {
+    const j = W.journey(k);
+    assert.equal(j.stops[0].key, 'hobbiton', k);
+    assert.equal(j.stops[j.stops.length - 1].at, 1, k);
+    assert.ok(j.stops.every((s, i) => i === 0 || s.at > j.stops[i - 1].at), `${k}: paradas en orden`);
+    assert.notEqual(WM.art(k), WM.art('nada'), `${k}: ilustración`);
+  }
+});
