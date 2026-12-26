@@ -23,12 +23,38 @@ Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas,
 
 ## Imágenes
 
-Algunas paradas del viaje usan una imagen en lugar de la ilustración dibujada (`WM.PHOTOS` en `js/walkmap.js`, archivos en `css/images/`):
+Casi todas las paradas del viaje muestran una imagen de dominio público en lugar de la ilustración dibujada: fotocromos de la Photochrom Print Collection (Library of Congress) y pinturas y grabados antiguos, elegidos por su parecido con cada lugar. Están en `css/images/<lugar>.webp` y la lista vive en `WM.PHOTOS` (`js/walkmap.js`); los lugares sin imagen usan su ilustración en SVG.
 
-- **Amon Sûl**: *Dunluce Castle, County Antrim, Ireland*, fotocromo de la Photochrom Print Collection (Library of Congress, LCCN 2002717364). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dunluce_Castle._County_Antrim,_Ireland-LCCN2002717364.tif).
-- **Rivendel**: *Lauterbrunnen Valley with Staubbach, Bernese Oberland, Switzerland*, fotocromo de la Photochrom Print Collection (Library of Congress, LCCN 2001701212). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lauterbrunnen_Valley_with_Staubbach,_Bernese_Oberland,_Switzerland-LCCN2001701212.jpg).
+- **Amon Sûl**: *Dunluce Castle, County Antrim, Ireland* (LCCN 2002717364). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dunluce_Castle._County_Antrim,_Ireland-LCCN2002717364.tif).
+- **Annúminas**: *Hubert Sattler Schloss Chillon crop*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hubert_Sattler_Schloss_Chillon_crop.jpg).
 - **Bree**: imagen generada con IA para esta app.
-- **Hobbiton**: foto aportada por el autor.
+- **Caradhras**: *Monte Rosa, Valais, Alps of, Switzerland-LCCN2001703308*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Monte_Rosa,_Valais,_Alps_of,_Switzerland-LCCN2001703308.jpg).
+- **Carroca**: *CH-NB - Lorelei = Lurlei-Fels bei Sankt Goar, Blick Rhein aufwärts - Collection Gugelmann - GS-GUGE-BLEULER-2b-57*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:CH-NB_-_Lorelei_%3D_Lurlei-Fels_bei_Sankt_Goar,_Blick_Rhein_aufw%C3%A4rts_-_Collection_Gugelmann_-_GS-GUGE-BLEULER-2b-57.tif).
+- **Casa de Beorn**: *Johan Christian Dahl - Øylo Farm, Valdres*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Johan_Christian_Dahl_-_%C3%98ylo_Farm,_Valdres.jpg).
+- **Casa de Tom Bombadil**: *Thomas Fearnley - Cottage in the Wood - NG.M.00501 - National Museum of Art, Architecture and Design*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Thomas_Fearnley_-_Cottage_in_the_Wood_-_NG.M.00501_-_National_Museum_of_Art,_Architecture_and_Design.jpg).
+- **Cavada Grande**: *Myles Birket Foster - At the Cottage Door*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Myles_Birket_Foster_-_At_the_Cottage_Door.JPG).
+- **Ciénagas de los Muertos**: *Untitled (Pontine Marshes) by Enric Serra Auqué, oil*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Untitled_(Pontine_Marshes)_by_Enric_Serra_Auqu%C3%A9,_oil.jpg).
+- **Cirith Ungol**: *Simplon Pass, Gondoschlucht, Valais, Alps of, Switzerland-LCCN2001703319*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Simplon_Pass,_Gondoschlucht,_Valais,_Alps_of,_Switzerland-LCCN2001703319.jpg).
+- **Dol Amroth**: *Penzance, St. Michael's Mount, Cornwall, England-LCCN2002696604*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Penzance,_St._Michael%27s_Mount,_Cornwall,_England-LCCN2002696604.jpg).
+- **Dol Guldur**: *Heidelberg Castle (SM 6011z)*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Heidelberg_Castle_(SM_6011z).png).
+- **Erebor**: *Storm on the Matterhorn - Bierstadt*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Storm_on_the_Matterhorn_-_Bierstadt.jpg).
+- **Fangorn**: *The Branches of an Oak Tree MET DP874298*. CC0 (dominio público), vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Branches_of_an_Oak_Tree_MET_DP874298.jpg).
+- **Fornost**: *Old Sarum Constable (cropped)*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Old_Sarum_Constable_(cropped).jpg).
+- **Hobbiton**: *Allingham Helen A Cottage With Sunflowers At Peaslake*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Allingham_Helen_A_Cottage_With_Sunflowers_At_Peaslake.jpg).
+- **La Puerta Negra**: *Trier (Treves), Porta Nigra (Black Gate), Moselle, valley of, Germany-LCCN2002713961*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Trier_(Treves),_Porta_Nigra_(Black_Gate),_Moselle,_valley_of,_Germany-LCCN2002713961.jpg).
+- **Los Gamos**: *Harbor, Clovelly, England-LCCN2002696566*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Harbor,_Clovelly,_England-LCCN2002696566.jpg).
+- **Lothlórien**: *Forest of Fontainebleau 1858 TMOA*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Forest_of_Fontainebleau_1858_TMOA.jpg).
+- **Minas Tirith**: *South front from the dike, Mont St. Michel, France-LCCN2001698477*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_front_from_the_dike,_Mont_St._Michel,_France-LCCN2001698477.jpg).
+- **Monte del Destino**: *Mount Vesuvius, the crater, Naples, Italy LOC 4711354273*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mount_Vesuvius,_the_crater,_Naples,_Italy_LOC_4711354273.jpg).
+- **Moria**: *Fingal's cave (BM 1863,0214.1502)*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Fingal%27s_cave_(BM_1863,0214.1502).jpg).
+- **Osgiliath**: *Ruins of the Forum, Rome (unknown date), by Nicolas-Didier Boguet*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ruins_of_the_Forum,_Rome_(unknown_date),_by_Nicolas-Didier_Boguet.jpg).
+- **Paso Alto**: *Simplon Pass, Hotel Bellevue, Valais, Alps of, Switzerland-LCCN2001703324*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Simplon_Pass,_Hotel_Bellevue,_Valais,_Alps_of,_Switzerland-LCCN2001703324.jpg).
+- **Puertos Grises**: *Claude Lorrain 007*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Claude_Lorrain_007.jpg).
+- **Quebradas de los Túmulos**: *John Constable - Stonehenge at Sunset - Google Art Project*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:John_Constable_-_Stonehenge_at_Sunset_-_Google_Art_Project.jpg).
+- **Rauros**: *The Falls of the Rhine, by moonlight, Schaffhausen, Switzerland-LCCN2001703214*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Falls_of_the_Rhine,_by_moonlight,_Schaffhausen,_Switzerland-LCCN2001703214.jpg).
+- **Rivendel**: *Lauterbrunnen Valley with Staubbach, Bernese Oberland, Switzerland* (LCCN 2001701212). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lauterbrunnen_Valley_with_Staubbach,_Bernese_Oberland,_Switzerland-LCCN2001701212.jpg).
+- **Tharbad**: *St. Benezech (i.e., Saint Bénéxet), bridge, Avignon,Provence, France-LCCN2001698588*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:St._Benezech_(i.e.,_Saint_B%C3%A9n%C3%A9xet),_bridge,_Avignon,Provence,_France-LCCN2001698588.tif).
+- **Torres Blancas**: *South Stack Lighthouse, Holyhead, Wales LOC 3752429982*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_Stack_Lighthouse,_Holyhead,_Wales_LOC_3752429982.jpg).
 
 ## Uso local
 

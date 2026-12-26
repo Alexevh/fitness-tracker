@@ -426,16 +426,16 @@
       <path class="a-wall" d="M60 96V44h18v52ZM100 96V60h16v36ZM150 96V36h20v60Z"/><path d="M58 44l10 -10 10 10M98 60h20M148 36l12 -14 12 14"/>
       <path class="a-thin" d="M60 104h18M100 104h16M150 106h20"/><path class="a-stone" d="M122 96v-12h12v12z"/>`,
   };
-  /** Fotos propias que reemplazan la ilustración de un lugar (ruta y encuadre del recorte). */
-  WM.PHOTOS = {
-    hobbiton: { src: 'css/images/hobbiton.jpg', pos: '50% 50%' },
-    bree: { src: 'css/images/bree.webp', pos: '50% 50%' },
-    amonsul: { src: 'css/images/amonsul.webp', pos: '50% 30%' },
-    rivendell: { src: 'css/images/rivendell.webp', pos: '50% 50%' },
+  /** Imágenes que reemplazan la ilustración dibujada de un lugar (css/images/<lugar>.webp; origen y licencia en el README). */
+  const PHOTO_POS = { amonsul: '50% 30%', highpass: '50% 35%', erebor: '50% 40%' };
+  WM.PHOTOS = Object.fromEntries(['amonsul', 'annuminas', 'barrows', 'beorn', 'bombadil', 'bree', 'buckland', 'caradhras', 'carrock', 'cienagas', 'cirithungol', 'dolamroth', 'dolguldur', 'doom', 'erebor', 'fangorn', 'fornost', 'havens', 'highpass', 'hobbiton', 'lorien', 'michel', 'minastirith', 'morannon', 'moria', 'osgiliath', 'rauros', 'rivendell', 'tharbad', 'towers']
+    .map(k => [k, { src: `css/images/${k}.webp`, pos: PHOTO_POS[k] || '50% 50%' }]));
+  /** Ilustración de un lugar; si tiene imagen, va encima del dibujo y, si no carga (p. ej. sin conexión), queda el dibujo. */
+  WM.art = (key, label) => {
+    const svg = `<svg class="art" viewBox="0 0 240 150" role="img" aria-label="${U.esc(label || '')}"><defs><radialGradient id="art-glow"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".8"/><stop offset="1" stop-color="#ff3a1a" stop-opacity="0"/></radialGradient></defs><g class="art-ink">${ART[key] || ''}</g></svg>`;
+    const ph = WM.PHOTOS[key];
+    return ph ? `<span class="art-stack">${svg}<img class="art photo" src="${ph.src}" alt="${U.esc(label || '')}" style="object-position:${ph.pos}" loading="lazy" decoding="async" onerror="this.remove()"></span>` : svg;
   };
-  WM.art = (key, label) => WM.PHOTOS[key]
-    ? `<img class="art photo" src="${WM.PHOTOS[key].src}" alt="${U.esc(label || '')}" style="object-position:${WM.PHOTOS[key].pos}" loading="lazy" decoding="async">`
-    : `<svg class="art" viewBox="0 0 240 150" role="img" aria-label="${U.esc(label || '')}"><defs><radialGradient id="art-glow"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".8"/><stop offset="1" stop-color="#ff3a1a" stop-opacity="0"/></radialGradient></defs><g class="art-ink">${ART[key] || ''}</g></svg>`;
 
   root.WM = WM;
   if (typeof module !== 'undefined') module.exports = WM;
