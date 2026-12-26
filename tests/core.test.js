@@ -374,12 +374,35 @@ test('viaje: cambiar meta o factor no altera los meses anteriores y la meta se c
 });
 
 test('mapa: SVG con todas las paradas, un tramo por parada e ilustraciones', () => {
-  const svg = WM.svg(W.STOPS);
+  const svg = WM.svg(Object.entries(W.PLACES).map(([key, p]) => ({ key, ...p })));
   assert.match(svg, /^<svg class="wm"/);
   for (const p of W.STOPS) assert.ok(svg.includes(p.name.replace('ô', 'ô')), p.name);
   assert.equal(WM.segments().length, W.STOPS.length - 1);
-  assert.deepEqual(WM.ROUTE.filter(p => p[2]).map(p => p[2]), W.STOPS.map(p => p.key));
+  for (const [rk, r] of Object.entries(W.ROUTES)) assert.deepEqual(WM.ROUTES[rk].filter(p => p[2]).map(p => p[2]), r.stops.map(s => s[0]), rk);
+  for (const d of W.DESTS) assert.equal(WM.segments(d.route, d.key).length, W.journey(d.key).stops.length - 1, d.key);
+  for (const k of Object.keys(W.PLACES)) assert.ok(svg.includes(W.PLACES[k].name), k);
   for (const p of W.STOPS) assert.match(WM.art(p.key, p.name), /<svg class="art"/);
   assert.deepEqual(W.segmentAt(0), { i: 0, t: 0 });
   assert.deepEqual(W.segmentAt(1), { i: W.STOPS.length - 2, t: 1 });
+});
+
+test('viaje: destino elegible por mes, con paradas reescaladas', () => {
+  Store.clear();
+  const ym = W.ym(U.todayISO()), prev = W.ym(U.addDays(`${ym}-01`, -1));
+  Store.setDaySteps(`${prev}-05`, '13000');
+  Store.setDaySteps(`${ym}-01`, '39000'); // 30 km
+  const r = Store.validateWalk({ unit: 'km', goal: '60', stepsPerKm: '1300', dest: 'erebor' });
+  assert.ok(r.ok); assert.equal(r.value.dest, 'erebor');
+  assert.equal(Store.validateWalk({ unit: 'km', goal: '60', stepsPerKm: '1300', dest: 'xx' }).value.dest, 'doom');
+  Store.setWalk(r.value);
+  const m = W.month(Store.get(), ym);
+  assert.equal(m.dest, 'erebor');
+  assert.equal(m.stops[m.stops.length - 1].key, 'erebor');
+  assert.equal(m.progress, 0.5);
+  assert.equal(m.next.key, 'beorn');
+  assert.equal(W.month(Store.get(), prev).dest, 'doom', 'el mes anterior conserva su destino');
+  const g = W.journey('minastirith');
+  assert.equal(g.stops[g.stops.length - 1].at, 1);
+  assert.ok(Math.abs(g.stops.find(s => s.key === 'rivendell').at - 0.3) < 1e-3);
+  assert.equal(W.journey('havens').stops.length, 4);
 });

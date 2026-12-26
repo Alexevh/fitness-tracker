@@ -375,7 +375,8 @@
     if (goal == null && !errors.goal) errors.goal = 'Indicá la meta del mes.';
     const stepsPerKm = num(SPK, raw.stepsPerKm, errors);
     if (stepsPerKm == null && !errors.stepsPerKm) errors.stepsPerKm = 'Indicá cuántos pasos equivalen a un kilómetro.';
-    return { value: { unit, goal, stepsPerKm }, errors, ok: !hasErrors(errors) };
+    const dest = W.isDest(raw.dest) ? raw.dest : W.DEFAULT.dest;
+    return { value: { unit, goal, stepsPerKm, dest }, errors, ok: !hasErrors(errors) };
   }
   function cleanGoal(g) {
     if (!g || typeof g !== 'object') return null;
@@ -397,7 +398,7 @@
    * el mes actual (y los siguientes) usan la nueva.
    */
   function setWalk(value) {
-    const w = state.walk, cur = W.ym(U.todayISO()), old = { unit: w.unit, goal: w.goal, stepsPerKm: w.stepsPerKm };
+    const w = state.walk, cur = W.ym(U.todayISO()), old = { unit: w.unit, goal: w.goal, stepsPerKm: w.stepsPerKm, dest: w.dest };
     for (const ym of W.months(state, 1200)) if (ym < cur && !w.history[ym]) w.history[ym] = { ...old };
     Object.assign(w, value);
     w.history[cur] = { ...value };

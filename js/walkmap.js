@@ -136,24 +136,31 @@
   ];
   const GORGOROTH = [[1240, 700], [1400, 672], [1560, 672], [1585, 975], [1440, 990], [1270, 970], [1232, 830]];
 
-  /** Ruta del viaje: puntos por los que pasa; `stop` marca las paradas (en el orden de W.STOPS). */
-  WM.ROUTE = [
-    [330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [630, 405], [700, 400, 'amonsul'], [780, 393], [850, 385], [900, 370, 'rivendell'],
-    [904, 410], [915, 460, 'caradhras'], [898, 486], [882, 505, 'moria'], [935, 503], [975, 512], [1010, 525, 'lorien'], [1045, 585], [1035, 655], [995, 725],
-    [955, 790, 'edoras'], [1015, 808], [1060, 815], [1105, 815, 'minastirith'], [1160, 806], [1205, 812], [1235, 815, 'cirithungol'], [1290, 832], [1360, 820, 'doom'],
-  ];
-  /** Un trazado por tramo entre paradas consecutivas (para dibujar el avance tramo por tramo). */
-  WM.segments = () => {
-    const idx = WM.ROUTE.map((p, i) => p[2] ? i : -1).filter(i => i >= 0);
+  /** Rutas: puntos por los que pasa cada una; el tercer valor marca una parada (clave de W.PLACES). */
+  WM.ROUTES = {
+    ring: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [630, 405], [700, 400, 'amonsul'], [780, 393], [850, 385], [900, 370, 'rivendell'],
+      [904, 410], [915, 460, 'caradhras'], [898, 486], [882, 505, 'moria'], [935, 503], [975, 512], [1010, 525, 'lorien'], [1045, 585], [1035, 655], [995, 725],
+      [955, 790, 'edoras'], [1015, 808], [1060, 815], [1105, 815, 'minastirith'], [1160, 806], [1205, 812], [1235, 815, 'cirithungol'], [1290, 832], [1360, 820, 'doom']],
+    erebor: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [630, 402], [705, 385], [780, 362], [840, 352, 'trolls'], [875, 360], [900, 370, 'rivendell'],
+      [922, 322], [938, 282], [948, 255, 'highpass'], [992, 240], [1035, 238], [1072, 235, 'carrock'], [1100, 262, 'beorn'], [1125, 252], [1180, 236], [1240, 228, 'elfpath'],
+      [1320, 214], [1380, 196], [1414, 164, 'laketown'], [1410, 128], [1400, 88, 'erebor']],
+    west: [[330, 400, 'hobbiton'], [312, 418], [292, 430, 'michel'], [272, 410], [262, 376, 'towers'], [272, 345], [292, 322, 'havens']],
+    oldforest: [[330, 400, 'hobbiton'], [370, 408], [412, 404], [452, 398, 'buckland'], [470, 420], [480, 440], [490, 455, 'bombadil'], [505, 472], [528, 492, 'barrows']],
+    rohan: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [590, 480], [622, 555], [650, 620, 'tharbad'], [720, 668], [790, 726],
+      [845, 784, 'helm'], [872, 742], [870, 706, 'isengard'], [882, 688], [898, 672, 'fangorn']],
+  };
+  /** Un trazado por tramo entre paradas consecutivas de una ruta, hasta el destino (para dibujar el avance tramo por tramo). */
+  WM.segments = (route = 'ring', dest) => {
+    const R = WM.ROUTES[route];
+    let idx = R.map((p, i) => p[2] ? i : -1).filter(i => i >= 0);
+    if (dest) idx = idx.slice(0, idx.findIndex(i => R[i][2] === dest) + 1);
+    const pts = R.map(p => [p[0], p[1]]), last = idx[idx.length - 1];
+    // La curva del último tramo no se tuerce hacia los puntos que siguen al destino.
+    const P = i => pts[Math.max(0, Math.min(last, i))];
     const out = [];
     for (let k = 0; k < idx.length - 1; k++) {
-      const pts = WM.ROUTE.slice(Math.max(0, idx[k] - 1), idx[k + 1] + 2).map(p => [p[0], p[1]]);
-      // Curva por todos los puntos, recortada al tramo: se usan los vecinos solo como tangentes.
-      const a = idx[k] - Math.max(0, idx[k] - 1), b = a + (idx[k + 1] - idx[k]);
-      const full = pts, segPts = full.slice(a, b + 1);
-      const P = i => full[Math.max(0, Math.min(full.length - 1, i))];
-      let d = `M${segPts[0][0]} ${segPts[0][1]}`;
-      for (let i = a; i < b; i++) {
+      let d = `M${pts[idx[k]][0]} ${pts[idx[k]][1]}`;
+      for (let i = idx[k]; i < idx[k + 1]; i++) {
         const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
         d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)} ${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)} ${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${p2[0]} ${p2[1]}`;
       }
@@ -161,16 +168,25 @@
     }
     return out;
   };
+  /** Rectángulo que contiene la ruta hasta el destino. */
+  WM.bbox = (route, dest) => {
+    const R = WM.ROUTES[route], end = R.findIndex(p => p[2] === dest);
+    const pts = R.slice(0, end + 1), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  };
 
   /** Rótulos de las paradas: posición y alineación relativas al punto. */
   WM.STOP_LABELS = {
-    hobbiton: [0, 30, 'middle'], bree: [0, 30, 'middle'], amonsul: [0, -18, 'middle'], rivendell: [-14, -6, 'end'], caradhras: [24, 4, 'start'],
+    hobbiton: [0, 30, 'middle'], bree: [0, 30, 'middle'], amonsul: [0, -26, 'middle'], rivendell: [16, 10, 'start'], caradhras: [24, 4, 'start'],
     moria: [-14, 10, 'end'], lorien: [58, -2, 'start'], edoras: [-14, -6, 'end'], minastirith: [-12, -18, 'end'], cirithungol: [-12, 40, 'end'], doom: [0, 42, 'middle'],
+    trolls: [-6, -24, 'end'], highpass: [-16, -4, 'end'], carrock: [4, -20, 'middle'], beorn: [6, 30, 'middle'], elfpath: [0, -16, 'middle'],
+    laketown: [-16, 10, 'end'], erebor: [-26, 0, 'end'], buckland: [12, -6, 'start'], bombadil: [-10, 32, 'end'],
+    barrows: [12, 6, 'start'], tharbad: [14, 6, 'start'], helm: [-8, 26, 'end'], isengard: [-12, 4, 'end'], fangorn: [10, -12, 'start'], michel: [-12, 22, 'end'], towers: [-14, -2, 'end'], havens: [0, -18, 'middle'],
   };
 
   // ---------------------------------------------------------------- Mapa completo
   let cache = null;
-  WM.svg = (stops) => {
+  WM.svg = (places) => {
     if (cache) return cache;
     const rnd = U.rng(31415);
     const sea = smooth(rough(COAST, rnd, 7, 3), false) + 'L0 1100L0 0Z';
@@ -208,8 +224,8 @@
     labels += label(228, 455, 'LINDON', 'lb-region sm', { rot: -82 });
     labels += label(345, 372, 'La Comarca', 'lb-area');
     labels += label(1232, 545, 'RHOVANION', 'lb-region');
-    labels += label(1240, 285, 'Bosque Negro', 'lb-area');
-    labels += label(690, 765, 'ROHAN', 'lb-region');
+    labels += label(1240, 320, 'Bosque Negro', 'lb-area');
+    labels += label(470, 800, 'ROHAN', 'lb-region');
     labels += label(905, 955, 'GONDOR', 'lb-region');
     labels += label(1320, 935, 'MORDOR', 'lb-region dark');
     labels += label(1000, 250, 'Montañas Nubladas', 'lb-range', { rot: -84 });
@@ -221,35 +237,33 @@
     labels += label(860, 1062, 'Bahía de Belfalas', 'lb-sea sm');
     labels += label(1103, 610, 'Anduin', 'lb-river', { rot: 72 });
     labels += label(452, 560, 'Brandivino', 'lb-river', { rot: 78 });
-    labels += label(640, 640, 'Fontegrís', 'lb-river', { rot: -38 });
+    labels += label(548, 712, 'Fontegrís', 'lb-river', { rot: -38 });
     labels += label(658, 845, 'Isen', 'lb-river', { rot: -32 });
-    labels += label(1400, 40, 'Erebor', 'lb-minor', { anchor: 'middle' });
-    labels += label(270, 300, 'Puertos Grises', 'lb-minor', { anchor: 'middle' }) + dot(292, 322);
-    labels += label(860, 724, 'Isengard', 'lb-minor', { anchor: 'end' }) + dot(870, 706);
+    labels += label(1452, 236, 'Río Rápido', 'lb-river', { rot: 64 });
+    labels += label(1432, 140, 'Lago Largo', 'lb-river', { anchor: 'start' });
     labels += label(1192, 412, 'Dol Guldur', 'lb-minor', { anchor: 'start' }) + tower(1180, 428, 0.6);
     labels += label(1166, 834, 'Osgiliath', 'lb-minor', { anchor: 'start' }) + dot(1157, 808);
     labels += label(1488, 712, 'Barad-dûr', 'lb-minor', { anchor: 'start' }) + tower(1470, 740, 1.1);
     labels += label(1210, 606, 'Ciénagas de los Muertos', 'lb-minor', { anchor: 'middle' });
     labels += label(1112, 726, 'Emyn Muil', 'lb-minor', { anchor: 'end' });
     labels += label(1252, 704, 'Morannon', 'lb-minor', { anchor: 'start' });
-    labels += label(452, 500, 'Bosque Viejo', 'lb-minor', { anchor: 'middle' });
+    labels += label(470, 524, 'Bosque Viejo', 'lb-minor', { anchor: 'middle' });
     labels += label(735, 470, 'Colinas del Viento', 'lb-minor', { anchor: 'start' });
     labels += label(612, 285, 'Colinas del Norte', 'lb-minor', { anchor: 'middle' });
-    labels += label(920, 655, 'Fangorn', 'lb-minor', { anchor: 'middle' });
     labels += label(1132, 700, 'Rauros', 'lb-minor', { anchor: 'start' });
-    for (const p of stops) {
+    for (const p of places) {
       const [dx, dy, anchor] = WM.STOP_LABELS[p.key] || [0, 26, 'middle'];
-      labels += label(p.x + dx, p.y + dy, p.name, 'lb-stop', { anchor });
+      labels += dot(p.x, p.y) + label(p.x + dx, p.y + dy, p.name, 'lb-stop', { anchor });
     }
 
     const frame = `<rect class="frame" x="10" y="10" width="1580" height="1080"/><rect class="frame thin" x="22" y="22" width="1556" height="1056"/>`;
     const cartouche = `<g class="cartouche"><path d="M60 952h440q14 0 14 14v84q0 14 -14 14h-440q-14 0 -14 -14v-84q0 -14 14 -14z" class="ct-box"/>
       <path d="M68 960h424q10 0 10 10v76q0 10 -10 10h-424q-10 0 -10 -10v-76q0 -10 10 -10z" class="ct-in"/>
       <text class="lb-title" x="280" y="1008" text-anchor="middle">La Tierra Media</text>
-      <text class="lb-sub" x="280" y="1040" text-anchor="middle">El camino de la Comarca a la montaña de fuego</text></g>`;
+      <text class="lb-sub" x="280" y="1040" text-anchor="middle">Los caminos que parten de la Comarca</text></g>`;
 
     cache = `<svg class="wm" viewBox="0 0 ${WM.W} ${WM.H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wm-title">
-      <title id="wm-title">Mapa de la Tierra Media con el recorrido del viaje desde Hobbiton, en la Comarca, hasta el Monte del Destino, en Mordor.</title>
+      <title id="wm-title">Mapa de la Tierra Media con el recorrido del viaje del mes desde Hobbiton, en la Comarca.</title>
       <defs>
         <pattern id="wm-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="4" class="hatch"/></pattern>
         <pattern id="wm-waves" width="46" height="30" patternUnits="userSpaceOnUse"><path d="M4 16q5 -5 10 0t10 0" class="wave"/><path d="M27 4q5 -5 10 0t10 0" class="wave"/></pattern>
@@ -263,6 +277,9 @@
       <path class="coast" d="${coastLine}"/>
       ${RIVERS.map(r => `<path class="${r.cls}" d="${smooth(rough(r.pts, rnd, 4, 2), false)}"/>`).join('')}
       <path class="marsh" d="${marsh}"/>
+      <path class="rv" d="${smooth([[1400, 92], [1404, 108], [1406, 122]], false)}"/><path class="rv" d="${smooth([[1416, 198], [1430, 240], [1446, 290], [1470, 340]], false)}"/>
+      <path class="lake" d="${smooth([[1404, 120], [1416, 124], [1424, 158], [1422, 194], [1411, 200], [1403, 170]], true)}"/>
+      <path class="mt" d="M1062 242q3 -14 10 -16q7 3 10 16z"/><path class="mt-sh" d="M1072 226q7 3 10 16h-8z"/>
       ${land.map(x => x.s).join('')}
       ${doom}
       <g class="labels">${labels}</g>
@@ -316,6 +333,62 @@
       <path d="M0 150L80 60Q92 50 104 56L120 44L136 56Q148 50 160 60L240 150"/><path class="a-lava" d="M112 52q-6 30 -24 98M126 52q4 30 24 98M118 50q2 40 -4 100"/>
       <path class="a-thin smoke" d="M112 40c-14 -10 6 -18 -6 -30M124 38c10 -10 -6 -18 8 -32M118 38c-4 -12 6 -16 2 -30"/>
       <circle cx="120" cy="120" r="10" class="a-ring"/><circle cx="120" cy="120" r="7" class="a-ring2"/>`,
+    trolls: `<path class="a-sky" d="M0 0h240v150H0z"/><path d="M0 132h240"/>
+      ${[[60, 1], [120, 1.2], [182, 0.95]].map(([x, k]) => `<path class="a-stone" d="M${x - 22 * k} 132C${x - 26 * k} 100 ${x - 20 * k} 70 ${x - 10 * k} 58C${x - 14 * k} 44 ${x - 4 * k} 34 ${x + 6 * k} 38C${x + 16 * k} 42 ${x + 16 * k} 56 ${x + 10 * k} 62C${x + 22 * k} 74 ${x + 26 * k} 104 ${x + 22 * k} 132Z"/>
+        <path class="a-thin" d="M${x - 2 * k} 48h3M${x + 5 * k} 48h3M${x - 16 * k} 84l-12 -10M${x + 16 * k} 84l14 -12M${x - 6 * k} 110q6 -4 12 0"/>`).join('')}
+      <path class="a-fill" d="M106 132q14 -16 28 0z"/><path d="M104 120h32"/><path class="a-thin" d="M14 40l4 -10 4 10M220 36l4 -10 4 10M30 26l4 -10 4 10"/>`,
+    highpass: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M0 150L46 40L84 92L120 30L160 96L196 36L240 110V150Z"/><path d="M0 150L46 40L84 92L120 30L160 96L196 36L240 110"/>
+      <path class="a-snow" d="M36 64L46 40L58 66L48 60Z"/><path class="a-snow" d="M110 52L120 30L132 54L122 48Z"/><path class="a-snow" d="M186 58L196 36L208 60L198 54Z"/>
+      <path d="M84 150Q100 120 120 112Q140 104 150 86"/><path class="a-dark" d="M150 118q10 -14 20 0z"/><path class="a-thin" d="M60 20q14 -10 30 -2q10 -8 22 0M150 16q14 -8 24 0"/><path class="a-thin" d="M132 14l-8 14h8l-8 14"/>`,
+    carrock: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-water" d="M0 120q30 -6 60 0t60 0t60 0t60 0M0 134q30 -6 60 0t60 0t60 0t60 0"/>
+      <path class="a-stone" d="M70 120C72 80 90 50 120 46C152 48 168 82 170 120Z"/><path class="a-thin" d="M120 46l-8 20h10l-8 18h10l-6 16M90 100q12 -6 24 0M140 90q10 -4 18 2"/>
+      <path class="a-thin" d="M20 60l10 -24 10 24M200 58l10 -26 10 26M24 30q20 -10 36 0"/>`,
+    beorn: `<path class="a-sky" d="M0 0h240v150H0z"/><path d="M0 132h240"/><path class="a-wood" d="M60 132V82h120v50Z"/><path d="M48 86L120 44L192 86"/><path class="a-thin" d="M60 96h120M60 110h120M60 124h120"/>
+      <path class="a-dark" d="M108 132v-26h24v26z"/><path class="a-gold" d="M20 132v-16q8 -10 16 0v16z"/><path class="a-gold" d="M200 132v-16q8 -10 16 0v16z"/>
+      <path class="a-thin" d="M30 102l3 -3 3 3M42 94l3 -3 3 3M206 98l3 -3 3 3"/><circle class="a-flower" cx="80" cy="138" r="3"/><circle class="a-flower" cx="150" cy="140" r="3"/><circle class="a-flower" cx="170" cy="136" r="3"/>`,
+    elfpath: `<path class="a-sky dark" d="M0 0h240v150H0z"/>
+      ${[20, 62, 178, 220].map((x, i) => `<path class="a-dark" d="M${x - 10} 150C${x - 6} 100 ${x - 12} 50 ${x - 4} 0H${x + 6}C${x + 12} 50 ${x + 8} 100 ${x + 12} 150Z"/><path class="a-thin light" d="M${x} 40q${i % 2 ? 24 : -24} 10 ${i % 2 ? 40 : -40} -4M${x} 80q${i % 2 ? 20 : -20} 12 ${i % 2 ? 34 : -34} 2"/>`).join('')}
+      <path class="a-path" d="M96 150Q110 100 120 60Q126 100 150 150Z"/><path class="a-thin light" d="M86 20l14 14M100 20l-14 14M93 16v22M82 27h22"/>
+      <circle class="a-ember" cx="140" cy="40" r="2.5"/><circle class="a-ember" cx="158" cy="56" r="2"/><circle class="a-ember" cx="74" cy="64" r="2"/>`,
+    laketown: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M150 50L190 14L230 50Z"/><path d="M140 50L190 10L240 50"/>
+      <path class="a-water-fill" d="M0 104h240v46H0z"/><path class="a-water" d="M0 104h240M10 120q20 -4 40 0M120 126q20 -4 40 0M190 116q20 -4 40 0"/>
+      ${[[40, 70], [86, 60], [132, 72]].map(([x, y]) => `<path class="a-wood" d="M${x - 18} ${y + 10}v${94 - y - 10}h36v-${94 - y - 10}Z"/><path d="M${x - 22} ${y + 12}L${x} ${y - 6}L${x + 22} ${y + 12}"/><path class="a-thin" d="M${x - 14} 94v14M${x} 94v14M${x + 14} 94v14"/>`).join('')}
+      <path d="M154 102h44M162 102l4 -10h24l4 10"/><path class="a-thin" d="M176 92v-22l12 16"/>`,
+    erebor: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M10 150L90 30Q120 12 150 30L230 150Z"/><path d="M10 150L90 30Q120 12 150 30L230 150"/>
+      <path class="a-thin" d="M90 30l-16 60M150 30l20 70M120 18l-4 40"/><path class="a-dark" d="M104 150V112q16 -18 32 0V150Z"/><path d="M98 150V108q22 -26 44 0V150"/>
+      <path class="a-water" d="M120 150c-2 -10 4 -16 0 -26"/><path class="a-thin" d="M30 30q6 -8 14 -6q4 -8 12 -4q8 -2 10 6q-6 -2 -10 2q-6 -2 -10 2q-8 -2 -16 0z"/>`,
+    michel: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M-5 150V90Q50 60 110 72Q170 50 245 86V150Z"/><path d="M-5 90Q50 60 110 72Q170 50 245 86"/>
+      <circle class="a-door" cx="70" cy="104" r="14"/><circle class="a-door" cx="170" cy="96" r="14"/><circle cx="70" cy="104" r="2" class="a-ink"/><circle cx="170" cy="96" r="2" class="a-ink"/>
+      <path class="a-wood" d="M104 134v-22h32v22Z"/><path d="M100 114l20 -12 20 12"/><path class="a-thin" d="M110 124h20M30 140l4 -8 4 8M206 138l4 -8 4 8"/><path class="a-flag" d="M120 102v-18h12l-4 4 4 4h-12"/>`,
+    towers: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M0 150V112Q60 86 120 90Q180 86 240 112V150Z"/><path d="M0 112Q60 86 120 90Q180 86 240 112"/>
+      ${[[74, 50], [120, 30], [166, 56]].map(([x, y]) => `<path class="a-wall" d="M${x - 8} 96V${y}h16V96Z"/><path d="M${x - 10} ${y}h20M${x - 10} ${y}v-6h4v3h4v-3h4v3h4v-3h4v6"/><path class="a-thin" d="M${x} ${y + 12}v8"/>`).join('')}
+      <path class="a-water" d="M0 30q20 -4 40 0t40 0M170 24q20 -4 40 0t40 0"/>`,
+    havens: `<path class="a-sky" d="M0 0h240v150H0z"/><circle class="a-moon" cx="190" cy="80" r="26"/><path class="a-water-fill" d="M0 92h240v58H0z"/><path class="a-water" d="M0 92h240M20 110q20 -4 40 0M140 118q20 -4 40 0"/>
+      <path class="a-stone" d="M0 150V100h70l20 50Z"/><path class="a-thin" d="M10 112h56M14 126h60"/>
+      <path class="a-wall" d="M110 104q30 10 70 0l-8 10q-26 6 -54 0z"/><path d="M146 104V40"/><path class="a-sail" d="M146 44q22 18 0 54z"/><path class="a-sail" d="M146 50q-20 16 0 44z"/>`,
+    buckland: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-water-fill" d="M0 110h240v40H0z"/><path class="a-water" d="M0 110h240M20 126q20 -4 40 0M150 132q20 -4 40 0"/>
+      <path class="a-wood" d="M70 112h80l-6 10h-68z"/><path d="M60 104l100 -40"/><path class="a-fill" d="M150 80q30 -30 70 -10v40h-70z"/><path d="M150 80q30 -30 70 -10"/>
+      <path class="a-wood" d="M172 110v-24h26v24z"/><circle class="a-door" cx="185" cy="100" r="6"/><path class="a-thin" d="M188 74v-14h6v12"/>
+      ${[20, 44].map(x => `<path class="a-tree" d="M${x} 108l12 -40 12 40z"/>`).join('')}`,
+    bombadil: `<path class="a-sky" d="M0 0h240v150H0z"/><path d="M0 132h240"/>
+      ${[16, 44, 196, 224].map(x => `<path class="a-dark" d="M${x - 8} 132C${x - 4} 90 ${x - 10} 40 ${x - 2} 0H${x + 6}C${x + 10} 40 ${x + 6} 90 ${x + 10} 132Z"/>`).join('')}
+      <path class="a-fill" d="M70 132V84h100v48Z"/><path class="a-roof" d="M60 88L120 50L180 88Z"/><path class="a-dark" d="M108 132v-28q12 -10 24 0v28z"/>
+      <path class="a-gold" d="M82 108h16v12h-16zM142 108h16v12h-16z"/><path class="a-thin" d="M140 40q6 -8 12 0M150 30q6 -8 12 0"/><circle class="a-flower" cx="84" cy="138" r="3"/><circle class="a-flower" cx="160" cy="140" r="3"/>`,
+    barrows: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M-5 150V112Q40 70 90 106Q140 60 190 100Q220 84 245 96V150Z"/><path d="M-5 112Q40 70 90 106Q140 60 190 100Q220 84 245 96"/>
+      <path class="a-stone" d="M134 80v-26h8v26zM44 94v-18h7v18zM196 98v-14h6v14z"/><path class="a-dark" d="M126 112q14 -16 28 0z"/>
+      <path class="a-mist" d="M0 120q40 -8 80 0t80 0t80 0M10 134q40 -8 80 0t80 0t80 0"/><circle class="a-moon" cx="200" cy="34" r="14"/>`,
+    tharbad: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-water-fill" d="M0 96h240v54H0z"/><path class="a-water" d="M0 96h240M20 116q20 -4 40 0M150 124q20 -4 40 0"/>
+      <path class="a-stone" d="M40 140V70h18v70zM110 140V64h18v76zM180 140V74h18v66z"/><path d="M30 70h38M100 64h38M170 74h38"/>
+      <path class="a-thin" d="M58 76q26 -14 52 -8M128 70q26 -8 52 4"/><path class="a-thin" d="M44 64q6 -10 12 0M114 58q6 -10 12 0"/>`,
+    helm: `<path class="a-sky" d="M0 0h240v150H0z"/><path class="a-fill" d="M0 150V40L60 90V150ZM240 150V30L180 86V150Z"/><path d="M0 40L60 90M240 30L180 86"/>
+      <path class="a-wall" d="M50 150V100h140v50Z"/><path d="M50 100v-6h8v4h8v-4h8v4h8v-4h8v4h8v-4h8v4h8v-4h8v4h8v-4h8v4h8v-4h8v4h8v-4h8v4h8v-4h6v6"/>
+      <path class="a-wall" d="M150 100V54h28v46Z"/><path d="M146 54h36v-8h-36z"/><path class="a-dark" d="M108 150v-24q12 -12 24 0v24z"/><path class="a-flag" d="M164 46v-18h12l-4 4 4 4h-12"/>`,
+    isengard: `<path class="a-sky" d="M0 0h240v150H0z"/><ellipse class="a-stone" cx="120" cy="128" rx="110" ry="14"/>
+      <path class="a-dark" d="M104 128V40l-8 -24 14 14 10 -26 10 26 14 -14 -8 24v88Z"/><path class="a-thin light" d="M112 60v60M128 60v60"/>
+      <path class="a-thin" d="M20 40q16 -10 32 0q12 -8 24 0M170 30q14 -8 28 0"/>`,
+    fangorn: `<path class="a-sky dark" d="M0 0h240v150H0z"/>
+      ${[24, 78, 168, 218].map((x, i) => `<path class="a-wood" d="M${x - 14} 150C${x - 10} 110 ${x - 18} 60 ${x - 6} 0H${x + 8}C${x + 18} 60 ${x + 10} 110 ${x + 16} 150Z"/><path class="a-thin" d="M${x} 150q${i % 2 ? 14 : -14} -8 ${i % 2 ? 26 : -26} 0M${x} 60q${i % 2 ? 20 : -20} -6 ${i % 2 ? 34 : -34} -20"/>`).join('')}
+      <path class="a-tree" d="M108 150V96l12 -44 12 44v54z"/><circle class="a-ember" cx="114" cy="84" r="2.5"/><circle class="a-ember" cx="126" cy="84" r="2.5"/><path class="a-thin light" d="M114 100q6 4 12 0"/>`,
   };
   WM.art = (key, label) => `<svg class="art" viewBox="0 0 240 150" role="img" aria-label="${U.esc(label || '')}"><defs><radialGradient id="art-glow"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".8"/><stop offset="1" stop-color="#ff3a1a" stop-opacity="0"/></radialGradient></defs><g class="art-ink">${ART[key] || ''}</g></svg>`;
 

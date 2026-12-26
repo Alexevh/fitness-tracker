@@ -317,8 +317,8 @@
 <section class="view" id="view-viaje" data-view="viaje" aria-labelledby="h-viaje" hidden>
   <div class="wrap">
     <div class="view-head">
-      <div><h1 id="h-viaje" tabindex="-1">Viaje a Mordor</h1>
-      <p>Cada mes, un viaje nuevo de la Comarca al Monte del Destino. El recorrido completo equivale a tu meta del mes y avanzás con los pasos que registrás cada día.</p></div>
+      <div><h1 id="h-viaje" tabindex="-1">Viaje por la Tierra Media</h1>
+      <p>Cada mes, un viaje nuevo desde Hobbiton hasta el destino que elijas. El recorrido completo equivale a tu meta del mes y avanzás con los pasos que registrás cada día.</p></div>
       <label class="week-pick"><span class="lab">Mes</span><select id="v-month"></select></label>
     </div>
   </div>
@@ -369,11 +369,12 @@
       <p class="muted small">Los cambios valen desde este mes. Los meses anteriores conservan la meta y el factor con que se calcularon.</p>
       <p class="form-err" id="wv-form-err" role="alert" hidden></p>
       <div class="fgrid">
+        <div class="field"><label for="wv-dest">Destino</label><select id="wv-dest" name="dest"></select><p class="err" id="wv-dest-err"></p></div>
         <div class="field"><label for="wv-unit">Medir en</label><select id="wv-unit" name="unit"><option value="km">Kilómetros</option><option value="steps">Pasos</option></select><p class="err" id="wv-unit-err"></p></div>
         <div class="field"><label for="wv-goal">Meta mensual <span class="unit" id="wv-goal-unit">km</span></label><input id="wv-goal" name="goal" type="text" inputmode="decimal" autocomplete="off" placeholder="120"><p class="err" id="wv-goal-err"></p></div>
         <div class="field"><label for="wv-stepsPerKm">Pasos por kilómetro</label><input id="wv-stepsPerKm" name="stepsPerKm" type="text" inputmode="decimal" autocomplete="off" placeholder="1300"><p class="err" id="wv-stepsPerKm-err"></p></div>
       </div>
-      <p class="hint">Kilómetros = pasos ÷ pasos por kilómetro. Con 1.300 pasos por kilómetro, 10.000 pasos son 7,69 km. Si tu reloj indica otra relación, ajustala acá.</p>
+      <p class="hint">Todos los viajes salen de Hobbiton y las paradas se reparten en proporción hasta el destino. Kilómetros = pasos ÷ pasos por kilómetro. Con 1.300 pasos por kilómetro, 10.000 pasos son 7,69 km. Si tu reloj indica otra relación, ajustala acá.</p>
       <div class="form-actions"><button class="btn primary" type="submit">Guardar meta</button></div>
     </form>
     <p class="muted small" style="margin-top:16px">Mapa e ilustraciones dibujados para esta app, inspirados en la geografía de <i>El Señor de los Anillos</i>, de J. R. R. Tolkien. No es material oficial.</p>

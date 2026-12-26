@@ -917,7 +917,8 @@
   // ---------------------------------------------------------------- Viaje mensual por la Tierra Media
   const fmtKm = km => `${U.fmtFixed(km, 2)} km`;
   const stopMark = (p, m) => W.fmtAmount(p.at * m.goal, m.unit);
-  const map = { ready: false, vb: null, segs: null, lens: null };
+  const map = { ready: false, vb: null, route: null, fitKey: null };
+  const allPlaces = () => Object.entries(W.PLACES).map(([key, p]) => ({ key, ...p }));
 
   /** Encuadre del mapa: el viewBox sigue la proporción de la caja para que no queden márgenes raros. */
   function mapAspect() { const b = $('#wm-box'); return b.clientHeight / Math.max(1, b.clientWidth); }
@@ -946,7 +947,7 @@
 
   function setupMap() {
     const box = $('#wm-box');
-    box.innerHTML = WM.svg(W.STOPS);
+    box.innerHTML = WM.svg(allPlaces());
     map.ready = true;
     const ptrs = new Map();
     let drag = null, moved = 0;
@@ -1005,27 +1006,26 @@
     if ('ResizeObserver' in window) new ResizeObserver(() => { if (map.vb) setView(map.vb.x, map.vb.y, map.vb.w); }).observe(box);
   }
 
-  /** Largo de cada tramo de la ruta (se mide una vez, con el mapa visible). */
-  function routeLengths() {
-    if (map.lens) return map.lens;
-    map.segs = WM.segments();
-    const svg = $('#wm-box svg'), ns = 'http://www.w3.org/2000/svg';
-    map.lens = map.segs.map(d => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.appendChild(p); const L = p.getTotalLength(); p.remove(); return L; });
-    return map.lens;
+  /** Tramos de la ruta del viaje y su largo (se miden con el mapa visible, una vez por destino). */
+  function routeOf(j) {
+    if (map.route && map.route.dest === j.dest) return map.route;
+    const segs = WM.segments(j.route, j.dest), svg = $('#wm-box svg'), ns = 'http://www.w3.org/2000/svg';
+    const lens = segs.map(d => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.appendChild(p); const L = p.getTotalLength(); p.remove(); return L; });
+    return (map.route = { dest: j.dest, segs, lens });
   }
   /** Posición del viajero en el mapa según el progreso del mes. */
-  function travelerAt(progress) {
-    const lens = routeLengths(), { i, t } = W.segmentAt(progress);
+  function travelerAt(m) {
+    const { segs, lens } = routeOf(m.journey), { i, t } = W.segmentAt(m.progress, m.stops);
     const ns = 'http://www.w3.org/2000/svg', p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', map.segs[i]); $('#wm-box svg').appendChild(p);
+    p.setAttribute('d', segs[i]); $('#wm-box svg').appendChild(p);
     const pt = p.getPointAtLength(lens[i] * Math.max(0, Math.min(1, t))); p.remove();
     return { i, t, x: pt.x, y: pt.y };
   }
 
   function renderRoute(m) {
-    const lens = routeLengths(), pos = travelerAt(m.progress), selKey = ui.vStop;
+    const { segs, lens } = routeOf(m.journey), pos = travelerAt(m), selKey = ui.vStop;
     let base = '', done = '';
-    map.segs.forEach((d, i) => {
+    segs.forEach((d, i) => {
       base += `<path class="rt-base" d="${d}"/>`;
       if (i < pos.i || m.complete) done += `<path class="rt-halo" d="${d}"/><path class="rt-done" d="${d}"/>`;
       else if (i === pos.i && pos.t > 0) {
@@ -1034,9 +1034,11 @@
       }
     });
     const reached = new Set(m.reached.map(p => p.key));
-    const stops = W.STOPS.map(p => `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
-      <circle class="st-hit" cx="${p.x}" cy="${p.y}" r="22"/><circle class="st-dot" cx="${p.x}" cy="${p.y}" r="${p.key === 'doom' || p.key === 'hobbiton' ? 10 : 8}"/></g>`).join('');
-    const embers = m.complete ? `<g class="embers">${Array.from({ length: 12 }, (_, i) => `<circle cx="${1340 + (i * 37) % 44}" cy="${770 + (i * 13) % 20}" r="${1.5 + (i % 3)}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
+    const end = m.stops[m.stops.length - 1].key;
+    const stops = m.stops.map(p => `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
+      <circle class="st-hit" cx="${p.x}" cy="${p.y}" r="22"/><circle class="st-dot" cx="${p.x}" cy="${p.y}" r="${p.key === end || p.key === 'hobbiton' ? 10 : 8}"/></g>`).join('');
+    const ep = W.PLACES[end];
+    const embers = m.complete ? `<g class="embers${end === 'doom' ? '' : ' gold'}">${Array.from({ length: 12 }, (_, i) => `<circle cx="${ep.x - 20 + (i * 37) % 44}" cy="${ep.y - 50 + (i * 13) % 20}" r="${1.5 + (i % 3)}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
     const ring = `<g class="traveler" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"><circle class="tv-pulse" r="16"/><circle class="tv-ring" r="9"/><circle class="tv-shine" r="9"/></g>`;
     $('#wm-dyn').innerHTML = base + done + stops + embers + ring;
     $('#wm-box svg').classList.toggle('complete', m.complete);
@@ -1047,27 +1049,28 @@
     ui.vStop = key;
     const m = W.month(Store.get(), ui.vMonth);
     renderJournal(m); renderStops(m);
+    $('#wm-dyn .traveler') && $('#wm-dyn').appendChild($('#wm-dyn .traveler'));
     for (const g of $$('#wm-dyn .st')) g.classList.toggle('sel', g.dataset.stop === key);
     if (scroll) { const j = $('.v-journal'); j.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' }); }
   }
 
   function renderJournal(m) {
-    const p = W.STOPS.find(x => x.key === ui.vStop) || m.last;
+    const p = m.stops.find(x => x.key === ui.vStop) || m.last;
     const got = m.reached.some(x => x.key === p.key);
-    const idx = W.STOPS.indexOf(p);
+    const idx = m.stops.indexOf(p);
     $('#v-place').innerHTML = `<div class="journal${got ? '' : ' locked'}">
       <div class="art-frame">${WM.art(p.key, got ? `Ilustración de ${p.name}` : 'Ilustración bloqueada')}${got ? '' : '<span class="lock" aria-hidden="true"><svg><use href="#i-lock"/></svg></span>'}</div>
-      <p class="j-region">${esc(p.region)} · parada ${idx + 1} de ${W.STOPS.length}</p>
+      <p class="j-region">${esc(p.region)} · parada ${idx + 1} de ${m.stops.length}</p>
       <h3 class="j-name">${esc(p.name)}</h3>
       ${got ? `<p class="j-story">${esc(p.story)}</p><p class="muted small">${p.at === 0 ? 'Punto de partida del viaje.' : `Llegaste a los ${esc(stopMark(p, m))}.`}</p>`
         : `<p class="muted">Este lugar se desbloquea a los <b>${esc(stopMark(p, m))}</b>. Te ${m.unit === 'km' ? 'faltan' : 'faltan'} ${esc(W.fmtAmount(Math.max(0, p.at * m.goal - m.done), m.unit))}.</p>`}
-      <div class="j-nav"><button type="button" class="btn sm ghost" data-vstep="-1" ${idx === 0 ? 'disabled' : ''}>← Anterior</button><button type="button" class="btn sm ghost" data-vstep="1" ${idx === W.STOPS.length - 1 ? 'disabled' : ''}>Siguiente →</button></div>
+      <div class="j-nav"><button type="button" class="btn sm ghost" data-vstep="-1" ${idx === 0 ? 'disabled' : ''}>← Anterior</button><button type="button" class="btn sm ghost" data-vstep="1" ${idx === m.stops.length - 1 ? 'disabled' : ''}>Siguiente →</button></div>
     </div>`;
   }
 
   function renderStops(m) {
     const reached = new Set(m.reached.map(p => p.key)), cur = m.last && m.last.key;
-    $('#v-stops').innerHTML = W.STOPS.map(p => {
+    $('#v-stops').innerHTML = m.stops.map(p => {
       const v = reached.has(p.key), isNext = m.next && m.next.key === p.key;
       const st = p.key === cur && !m.complete ? 'Estás acá' : v ? 'Visitado' : isNext ? `Faltan ${W.fmtAmount(Math.max(0, p.at * m.goal - m.done), m.unit)}` : 'Pendiente';
       return `<li><button type="button" class="stop${v ? ' v' : ''}${p.key === ui.vStop ? ' sel' : ''}${isNext ? ' next' : ''}" data-vstop="${p.key}" aria-pressed="${p.key === ui.vStop}">
@@ -1081,7 +1084,7 @@
   function fillWalkForm(force) {
     if (walkDirty && !force) return;
     const w = Store.get().walk, f = $('#wv-form').elements;
-    f.unit.value = w.unit; f.goal.value = U.toInput(w.goal); f.stepsPerKm.value = U.toInput(w.stepsPerKm);
+    f.unit.value = w.unit; f.goal.value = U.toInput(w.goal); f.stepsPerKm.value = U.toInput(w.stepsPerKm); f.dest.value = W.isDest(w.dest) ? w.dest : W.DEFAULT.dest;
     $('#wv-goal-unit').textContent = w.unit === 'km' ? 'km' : 'pasos';
     showErrors($('#wv-form'), 'wv', {});
     walkDirty = false;
@@ -1104,11 +1107,19 @@
     const months = W.months(s);
     if (!months.includes(ui.vMonth)) ui.vMonth = months[0];
     $('#v-month').innerHTML = months.map((ym, i) => `<option value="${ym}" ${ym === ui.vMonth ? 'selected' : ''}>${esc(W.monthName(ym))}${i === 0 ? ' (en curso)' : ''}</option>`).join('');
-    const m = W.month(s, ui.vMonth);
-    if (!W.STOPS.some(p => p.key === ui.vStop)) ui.vStop = m.last.key;
-    if (!map.vb) {
-      fitView();
-      if ($('#wm-box').clientWidth < 700) { const pos = travelerAt(m.progress); centerOn(pos.x, pos.y, Math.min(640, WM.H / mapAspect() * 0.95)); }
+    const m = W.month(s, ui.vMonth), dest = m.journey.place;
+    if (!m.stops.some(p => p.key === ui.vStop)) ui.vStop = m.last.key;
+    $('#h-viaje').textContent = `Viaje a ${dest.name}`;
+    // Encuadre: al abrir o al cambiar de mes o destino, la ruta completa (en pantallas angostas, la posición actual).
+    if (!map.vb || map.fitKey !== m.ym + m.dest) {
+      map.fitKey = m.ym + m.dest;
+      if (!map.vb) fitView();
+      if ($('#wm-box').clientWidth < 700) { const pos = travelerAt(m); centerOn(pos.x, pos.y, Math.min(640, WM.H / mapAspect() * 0.95)); }
+      else {
+        const b = WM.bbox(m.journey.route, m.dest), pad = 110, asp = mapAspect();
+        const w = Math.max(900, b.x1 - b.x0 + pad * 2, (b.y1 - b.y0 + pad * 2) / asp);
+        centerOn((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, w);
+      }
     }
     renderRoute(m);
     const pct = Math.floor(m.progress * 1000) / 10;
@@ -1117,32 +1128,32 @@
     const facts = [
       ['Pasos del mes', `${U.fmt(m.steps, 0)}`],
       ['Kilómetros', fmtKm(m.km)],
-      ['Meta', W.fmtAmount(m.goal, m.unit)],
+      ['Meta', `${W.fmtAmount(m.goal, m.unit)} hasta ${dest.name}`],
       ['Días con pasos', `${m.stepDays} de ${m.elapsed || m.days}`],
     ];
     let next;
-    if (m.complete) next = '<p class="insight">Llegaste al Monte del Destino. Todo lo que camines de acá a fin de mes es de regalo.</p>';
+    if (m.complete) next = `<p class="insight">Llegaste a ${esc(dest.name)}. Todo lo que camines de acá a fin de mes es de regalo.</p>`;
     else {
       next = `<p class="insight">Próximo destino: <b>${esc(m.next.name)}</b>, a ${esc(W.fmtAmount(m.toNext, m.unit))}.</p>`;
-      if (m.current && m.perDay) next += `<p class="muted small">Para llegar al Monte del Destino a fin de mes te faltan ${esc(W.fmtAmount(m.remaining, m.unit))}: unos ${esc(m.unit === 'km' ? `${U.fmtFixed(m.perDay, 2)} km (${U.fmt(Math.round(m.perDay * m.stepsPerKm), 0)} pasos)` : `${U.fmt(Math.round(m.perDay), 0)} pasos (${U.fmtFixed(m.perDay / m.stepsPerKm, 2)} km)`)} por día, contando hoy.</p>`;
+      if (m.current && m.perDay) next += `<p class="muted small">Para llegar a ${esc(dest.name)} a fin de mes te faltan ${esc(W.fmtAmount(m.remaining, m.unit))}: unos ${esc(m.unit === 'km' ? `${U.fmtFixed(m.perDay, 2)} km (${U.fmt(Math.round(m.perDay * m.stepsPerKm), 0)} pasos)` : `${U.fmt(Math.round(m.perDay), 0)} pasos (${U.fmtFixed(m.perDay / m.stepsPerKm, 2)} km)`)} por día, contando hoy.</p>`;
       else if (m.past) next += '<p class="muted small">Este mes ya terminó. El viaje queda guardado tal como llegó.</p>';
     }
     $('#v-state').innerHTML = `<div class="progress v-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Progreso del viaje del mes"><div style="width:${pct}%"></div></div>
-      <p class="v-pct"><b>${esc(U.fmt(pct, 1))} %</b> del camino · ${m.reached.length - 1} de ${W.STOPS.length - 1} paradas</p>
+      <p class="v-pct"><b>${esc(U.fmt(pct, 1))} %</b> del camino a ${esc(dest.name)} · ${m.reached.length - 1} de ${m.stops.length - 1} paradas</p>
       <dl class="plan-list">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${next}
       <p class="muted small" style="margin-top:8px">Factor de este mes: ${esc(U.fmt(m.stepsPerKm, 1))} pasos por kilómetro. Los pasos salen del registro diario de Actividad.</p>`;
     $('#v-steps-form').hidden = !m.current;
-    $('#v-done').innerHTML = m.complete ? `<section class="card done-card" aria-labelledby="h-v-done"><div class="art-frame big">${WM.art('doom', 'El Monte del Destino')}</div>
-      <div><p class="j-region">${esc(W.monthName(m.ym))}</p><h2 id="h-v-done">¡Llegaste al Monte del Destino!</h2>
-      <p>${esc(W.fmtAmount(m.done, m.unit))} caminados${m.unit === 'km' ? ` (${U.fmt(m.steps, 0)} pasos)` : ` (${fmtKm(m.km)})`}, de la Comarca a Mordor, paso a paso. El viaje del mes está completo.</p></div></section>` : '';
+    $('#v-done').innerHTML = m.complete ? `<section class="card done-card" aria-labelledby="h-v-done"><div class="art-frame big">${WM.art(dest.key, dest.name)}</div>
+      <div><p class="j-region">${esc(W.monthName(m.ym))} · ${esc(m.journey.routeName)}</p><h2 id="h-v-done">¡Llegaste a ${esc(dest.name)}!</h2>
+      <p>${esc(W.fmtAmount(m.done, m.unit))} caminados${m.unit === 'km' ? ` (${U.fmt(m.steps, 0)} pasos)` : ` (${fmtKm(m.km)})`}, de Hobbiton a ${esc(dest.name)}, paso a paso. El viaje del mes está completo.</p></div></section>` : '';
     renderJournal(m);
     renderStops(m);
     fillWalkForm(false);
     stepsHint();
     if (m.complete && !s.walk.celebrated.includes(m.ym) && !dlg.open) {
       Store.markCelebrated(m.ym);
-      ask({ title: '¡Llegaste al Monte del Destino!', buttons: [{ label: 'Celebrar', value: 'ok', kind: 'primary' }],
-        body: `<div class="art-frame big">${WM.art('doom', 'El Monte del Destino')}</div><p>Completaste el viaje de ${esc(W.monthName(m.ym))}: ${esc(W.fmtAmount(m.goal, m.unit))} desde Hobbiton hasta la montaña de fuego. Cada día de caminata te trajo hasta acá.</p>` });
+      ask({ title: `¡Llegaste a ${dest.name}!`, buttons: [{ label: 'Celebrar', value: 'ok', kind: 'primary' }],
+        body: `<div class="art-frame big">${WM.art(dest.key, dest.name)}</div><p>Completaste el viaje de ${esc(W.monthName(m.ym))}: ${esc(W.fmtAmount(m.goal, m.unit))} desde Hobbiton hasta ${esc(dest.name)}. Cada día de caminata te trajo hasta acá.</p>` });
     }
   }
 
@@ -1153,7 +1164,7 @@
     if (m.reached.length <= before) return;
     const p = m.reached[m.reached.length - 1];
     const go = () => { ui.vMonth = m.ym; ui.vStop = p.key; if (location.hash !== '#viaje') location.hash = 'viaje'; else render(); };
-    toast(m.complete ? '¡Llegaste al Monte del Destino! El viaje del mes está completo.' : `Llegaste a ${p.name}. Hay una nueva historia en tu diario de viaje.`, { action: 'Ver', onAction: go });
+    toast(m.complete ? `¡Llegaste a ${m.journey.place.name}! El viaje del mes está completo.` : `Llegaste a ${p.name}. Hay una nueva historia en tu diario de viaje.`, { action: 'Ver', onAction: go });
   }
 
   function setupViaje() {
@@ -1183,6 +1194,8 @@
       sf.elements.steps.value = ''; sf.elements.date.value = U.fmtDate(U.todayISO()); stepsHint();
     });
     const wf = $('#wv-form');
+    wf.elements.dest.innerHTML = Object.entries(W.ROUTES).map(([rk, r]) => `<optgroup label="${esc(r.name)}">${W.DESTS.filter(d => d.route === rk)
+      .map(d => `<option value="${d.key}">${esc(W.PLACES[d.key].name)}${W.PLACES[d.key].region !== W.PLACES[d.key].name ? ` (${esc(W.PLACES[d.key].region)})` : ''}</option>`).join('')}</optgroup>`).join('');
     wf.addEventListener('input', e => { walkDirty = true; if (e.target.name === 'unit') $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; });
     wf.addEventListener('change', e => { if (e.target.name === 'unit') { walkDirty = true; $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; } });
     wf.addEventListener('submit', e => {
@@ -1192,7 +1205,8 @@
       if (!r.ok) return;
       Store.setWalk(r.value);
       fillWalkForm(true);
-      toast(`Meta del mes: ${W.fmtAmount(r.value.goal, r.value.unit)}, con ${U.fmt(r.value.stepsPerKm, 1)} pasos por kilómetro.`);
+      ui.vMonth = W.ym(U.todayISO()); ui.vStop = null;
+      toast(`Meta del mes: ${W.PLACES[r.value.dest].name}, a ${W.fmtAmount(r.value.goal, r.value.unit)}, con ${U.fmt(r.value.stepsPerKm, 1)} pasos por kilómetro.`);
     });
   }
 
@@ -1640,8 +1654,8 @@
       if (t.dataset.rgo) { goTab(t.dataset.rgo); return; }
       if (t.dataset.vstop) { selectStop(t.dataset.vstop, true); $(`[data-vstop="${t.dataset.vstop}"]`).focus({ preventScroll: true }); return; }
       if (t.dataset.vstep) {
-        const i = W.STOPS.findIndex(p => p.key === ui.vStop) + Number(t.dataset.vstep);
-        if (W.STOPS[i]) { selectStop(W.STOPS[i].key, false); const b = $(`[data-vstep="${t.dataset.vstep}"]`); if (b && !b.disabled) b.focus(); else $('[data-vstep]:not([disabled])')?.focus(); }
+        const st = W.month(Store.get(), ui.vMonth).stops, i = st.findIndex(p => p.key === ui.vStop) + Number(t.dataset.vstep);
+        if (st[i]) { selectStop(st[i].key, false); const b = $(`[data-vstep="${t.dataset.vstep}"]`); if (b && !b.disabled) b.focus(); else $('[data-vstep]:not([disabled])')?.focus(); }
         return;
       }
       if (t.dataset.wm) {

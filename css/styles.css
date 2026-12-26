@@ -427,6 +427,7 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 @keyframes tv-pulse { 0% { transform: scale(.6); opacity: 1 } 100% { transform: scale(1.8); opacity: 0 } }
 .wm.complete .doom circle { animation: doom-glow 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center }
 @keyframes doom-glow { 50% { transform: scale(1.35); opacity: .8 } }
+.wm .embers.gold circle { fill: #e6b94a }
 .wm .embers circle { fill: #ff7a1a; animation: ember 3.2s ease-out infinite; opacity: 0 }
 @keyframes ember { 0% { transform: translateY(0); opacity: 0 } 15% { opacity: 1 } 100% { transform: translateY(-70px); opacity: 0 } }
 /* Tarjetas del viaje */
@@ -468,6 +469,10 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 .art-ink .a-ember { fill: #ff6a1a; stroke: none } .art-ink .a-lava { stroke: #ff6a1a; stroke-width: 3 } .art-ink .a-ring { stroke: #c8960e; stroke-width: 3.5 } .art-ink .a-ring2 { stroke: #fff0a0; stroke-width: 1 }
 .art-ink .smoke { stroke: rgb(60 45 40 / .6) }
 .art-ink .a-glow { fill: url(#art-glow); stroke: none }
+.art-ink .a-stone { fill: #a39783 } .art-ink .a-wood { fill: #b88a55 } .art-ink .a-flower { fill: #c2297a; stroke: none } .art-ink .light { stroke: #b9b2a2 }
+.art-ink .a-path { fill: #6b5a45; stroke: none } .art-ink .a-water-fill { fill: #9fb6bf; stroke: none } .art-ink .a-roof { fill: #c9a24a } .art-ink .a-tree { fill: #6f8f3f } .art-ink .a-mist { stroke: #fffaf0; stroke-width: 3; opacity: .8 }
+.art-ink .a-sail { fill: #fffaf0; stroke-width: 1.4 }
+.wm .lake { fill: rgb(110 135 140 / .35); stroke: #3d2b18; stroke-width: 1.4 }
 @media (prefers-reduced-motion: reduce) { .wm .embers { display: none } }
 
 /* Diálogo y avisos */
