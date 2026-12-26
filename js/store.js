@@ -212,8 +212,15 @@
     if (!v.category) errors.category = 'Elegí una categoría.';
     v.cost = num({ k: 'cost', label: 'Costo', unit: 'puntos', min: 1, max: 1000000, int: true }, raw.cost, errors);
     if (v.cost == null && !errors.cost) errors.cost = 'Indicá el costo en puntos.';
+    const img = raw.image == null ? '' : String(raw.image);
+    if (img && !IMAGE_RE.test(img)) errors.image = 'La imagen no tiene un formato válido.';
+    else if (img.length > IMAGE_MAX) errors.image = 'La imagen es demasiado pesada.';
+    v.image = errors.image ? '' : img;
     return { value: v, errors, ok: !hasErrors(errors) };
   }
+  // Imagen opcional de una recompensa: data URL ya reducida en el navegador (se guarda junto al resto de los datos).
+  const IMAGE_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+  const IMAGE_MAX = 400 * 1024;
 
   /** Valida nombres y umbrales del formulario de niveles (name0…name7, weight1…weight7). */
   function validateLevels(raw) {
@@ -276,7 +283,8 @@
   function sanitizeRewards(obj) {
     return {
       rewards: uniqBy(arr(obj.rewards).map(r => {
-        const res = validateReward({ ...(r || {}), category: r && R.CATEGORIES.includes(r.category) ? r.category : 'Otros' });
+        const image = r && typeof r.image === 'string' && IMAGE_RE.test(r.image) && r.image.length <= IMAGE_MAX ? r.image : '';
+        const res = validateReward({ ...(r || {}), image, category: r && R.CATEGORIES.includes(r.category) ? r.category : 'Otros' });
         return res.ok ? { id: idOf(r), ...res.value, createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString() } : null;
       }).filter(Boolean), x => x.id),
       ledger: uniqBy(arr(obj.ledger).map(cleanEntry).filter(Boolean), x => x.id),
@@ -290,16 +298,23 @@
   const REWARD_KEYS = ['rewards', 'ledger', 'evaluations', 'levels', 'milestones'];
 
   function saveReward(value, id) {
-    let item;
+    let item, before = null;
     if (id) {
       item = state.rewards.find(x => x.id === id);
       if (!item) throw new Error('La recompensa ya no existe.');
+      before = { ...item };
       Object.assign(item, value);
     } else {
       item = { id: U.uid(), ...value, createdAt: new Date().toISOString() };
       state.rewards.push(item);
     }
-    commit();
+    if (!commit() && hasLS() && value.image) {
+      // Probablemente se llenó el almacenamiento del navegador: se deshace para no perder nada.
+      if (before) { for (const k of Object.keys(item)) delete item[k]; Object.assign(item, before); }
+      else state.rewards.splice(state.rewards.indexOf(item), 1);
+      commit();
+      throw new Error('No hay espacio en el almacenamiento del navegador para esta imagen. Probá con otra más chica o quitá imágenes de otras recompensas.');
+    }
     return item;
   }
   function removeReward(id) {

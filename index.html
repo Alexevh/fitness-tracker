@@ -429,6 +429,17 @@
             <div class="field"><label for="r-cost">Costo <span class="unit">puntos</span></label><input id="r-cost" name="cost" type="text" inputmode="numeric" autocomplete="off" placeholder="800"><p class="err" id="r-cost-err"></p></div>
           </div>
           <div class="field"><label for="r-description">Descripción <span class="unit">opcional</span></label><textarea id="r-description" name="description" rows="2" maxlength="300"></textarea><p class="err" id="r-description-err"></p></div>
+          <div class="field"><span class="lbl-like" id="r-image-lbl">Imagen <span class="unit">opcional</span></span>
+            <div class="rw-img-field">
+              <div class="rw-img-prev" id="r-image-prev" hidden></div>
+              <div class="rw-img-ctrl">
+                <input id="r-image" name="image" type="file" accept="image/*" class="sr-only" aria-labelledby="r-image-lbl r-image-pick">
+                <div class="row-btns"><label for="r-image" class="btn sm" id="r-image-pick">Elegir imagen</label>
+                <button type="button" class="btn sm ghost danger" id="r-image-clear" hidden>Quitar imagen</button></div>
+                <p class="hint small muted" id="r-image-info">Si es muy pesada se achica automáticamente.</p>
+              </div>
+            </div>
+            <p class="err" id="r-image-err"></p></div>
           <div class="form-actions"><button class="btn primary" type="submit" id="r-submit">Guardar recompensa</button></div>
         </form>
         <section class="card" aria-labelledby="h-r-cat">

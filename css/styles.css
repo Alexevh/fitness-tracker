@@ -574,3 +574,22 @@ dialog::backdrop { background: rgb(10 10 12 / .5) }
 .rpg-bs-row .icon-btn { width: 40px; height: 40px }
 @media (max-width: 1320px) and (min-width: 1021px) { .nav a { padding: 10px 9px } .nav { gap: 0 } .privacy span { display: none } }
 .rpg-cfg-set .fgrid { align-items: end }
+
+/* Imagen opcional de recompensas */
+.rw-img { flex: 0 0 auto; width: 56px; height: 56px; padding: 0; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface2); cursor: zoom-in }
+.rw-img img { display: block; width: 100%; height: 100%; object-fit: cover }
+.rw-img:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.rw-img-field { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap }
+.rw-img-prev { width: 96px; height: 96px; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; flex: 0 0 auto }
+.rw-img-prev img { display: block; width: 100%; height: 100%; object-fit: cover }
+.rw-img-ctrl { flex: 1 1 200px; display: grid; gap: 6px; justify-items: start }
+.rw-img-ctrl input[type=file] { max-width: 100%; font: inherit }
+.rw-img-ctrl .hint { margin: 0 }
+.rw-lightbox { border: 0; border-radius: 16px; padding: 14px; max-width: min(92vw, 820px); background: var(--surface); color: var(--ink); text-align: center }
+.rw-lightbox::backdrop { background: rgb(0 0 0 / .6) }
+.rw-lightbox figure { margin: 0 0 10px }
+.rw-lightbox img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; border-radius: 10px }
+.rw-lightbox figcaption { margin-top: 8px; font-weight: 650 }
+.rw-img-ctrl input[type=file]:focus-visible + .row-btns label { outline: 2px solid var(--accent); outline-offset: 2px }
+.rw-img-ctrl label.btn { cursor: pointer }
+.lbl-like { font-weight: 650; font-size: 15px }

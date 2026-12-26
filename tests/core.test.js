@@ -442,3 +442,26 @@ test('series al fallo: abdominales y flexiones, récord y progreso sin meta', ()
   Store.importText(csv, 'a.csv', 'merge');
   assert.equal(A.maxSet(Store.get(), 'pushups').best.v, 14);
 });
+
+test('recompensas: imagen opcional validada y conservada al exportar/importar', () => {
+  Store.clear();
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const ok = Store.validateReward({ name: 'Pincel', category: 'Libros', cost: '10', image: png });
+  assert.ok(ok.ok); assert.equal(ok.value.image, png);
+  assert.equal(Store.validateReward({ name: 'Pincel', category: 'Libros', cost: '10' }).value.image, '');
+  const bad = Store.validateReward({ name: 'X', category: 'Libros', cost: '10', image: 'javascript:alert(1)' });
+  assert.ok(!bad.ok); assert.ok(bad.errors.image);
+  const big = Store.validateReward({ name: 'X', category: 'Libros', cost: '10', image: 'data:image/png;base64,' + 'A'.repeat(500 * 1024) });
+  assert.ok(big.errors.image);
+  const it = Store.saveReward(ok.value);
+  const json = Store.exportJSON();
+  const data = JSON.parse(json);
+  data.rewards.push({ ...data.rewards[0], id: 'otro', name: 'Con imagen rota', image: 'data:text/html;base64,PGI+' });
+  Store.clear();
+  Store.importText(JSON.stringify(data), 'json', 'replace');
+  const rs = Store.get().rewards;
+  assert.equal(rs.find(r => r.id === it.id).image, png);
+  const broken = rs.find(r => r.id === 'otro');
+  assert.ok(broken, 'una imagen inválida no descarta la recompensa');
+  assert.equal(broken.image, '');
+});

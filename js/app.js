@@ -1376,9 +1376,20 @@
     const b = $('[data-action="r-close-week"]') || $('#r-week-sel'); if (b) b.focus({ preventScroll: true });
   }
 
+  const rwThumb = r => r.image ? `<button type="button" class="rw-img" data-rwimg="${esc(r.id)}" aria-label="Ver imagen de ${esc(r.name)}"><img src="${esc(r.image)}" alt="" loading="lazy"></button>` : '';
+  function showRewardImage(id) {
+    const r = Store.get().rewards.find(x => x.id === id);
+    if (!r || !r.image) return;
+    const d = document.createElement('dialog');
+    d.className = 'rw-lightbox';
+    d.innerHTML = `<figure><img src="${esc(r.image)}" alt="${esc(r.name)}"><figcaption>${esc(r.name)}</figcaption></figure><button type="button" class="btn sm" autofocus>Cerrar</button>`;
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) d.close(); });
+    d.addEventListener('close', () => d.remove());
+    document.body.appendChild(d); d.showModal();
+  }
   const rewardRow = r => {
     const bal = R.balance(Store.get()), short = r.cost - bal;
-    return `<li class="rw"><div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}</div>
+    return `<li class="rw">${rwThumb(r)}<div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}</div>
       <span class="rw-cost">${esc(pts(r.cost))}</span>
       <button type="button" class="btn sm primary" data-redeem="${esc(r.id)}" ${short > 0 ? 'disabled' : ''} aria-label="Canjear ${esc(r.name)} por ${esc(pts(r.cost))}">Canjear</button></li>`;
   };
@@ -1397,7 +1408,7 @@
       if (!list.length) return '';
       return `<h3 class="rw-cat">${esc(cat)}</h3><ul class="rw-list">${list.map(r => {
         const short = r.cost - bal;
-        return `<li class="rw"><div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}
+        return `<li class="rw">${rwThumb(r)}<div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}
             ${short > 0 ? `<span class="muted small">Te faltan ${esc(pts(short))}</span>` : ''}</div>
           <span class="rw-cost">${esc(pts(r.cost))}</span>
           <div class="rw-acts"><button type="button" class="btn sm primary" data-redeem="${esc(r.id)}" ${short > 0 ? 'disabled' : ''} aria-label="Canjear ${esc(r.name)} por ${esc(pts(r.cost))}">Canjear</button>
@@ -1418,12 +1429,70 @@
     toast(`¡Disfrutá ${r.name}! Se descontaron ${pts(r.cost)}.`, { action: 'Deshacer', onAction: () => { Store.undoRedeem(e.id); } });
   }
 
+  // Imagen de recompensa: si ya es liviana se guarda tal cual; si no, se achica y recomprime en el navegador.
+  const IMG_KEEP_BYTES = 150 * 1024, IMG_TARGET_BYTES = 120 * 1024, IMG_MAX_SIDE = 800;
+  const fmtKB = n => n >= 1024 * 1024 ? `${U.fmt(n / 1048576, 1)} MB` : `${U.fmt(Math.max(1, Math.round(n / 1024)), 0)} KB`;
+  const dataURLBytes = d => Math.floor((d.length - d.indexOf(',') - 1) * 3 / 4);
+  const readAsDataURL = file => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ko(fr.error); fr.readAsDataURL(file); });
+  const loadImg = src => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ko(new Error('decode')); im.src = src; });
+  async function processRewardImage(file) {
+    if (!file.type.startsWith('image/')) throw new Error('El archivo no es una imagen.');
+    if (file.size > 40 * 1024 * 1024) throw new Error('La imagen supera los 40 MB.');
+    const url = URL.createObjectURL(file);
+    let im;
+    try { im = await loadImg(url); } catch (e) { throw new Error('No se pudo leer la imagen. Probá con un JPG o PNG.'); } finally { URL.revokeObjectURL(url); }
+    const w = im.naturalWidth, h = im.naturalHeight;
+    if (/^image\/(jpeg|png|webp|gif)$/.test(file.type) && file.size <= IMG_KEEP_BYTES && Math.max(w, h) <= IMG_MAX_SIDE * 1.5)
+      return { data: await readAsDataURL(file), original: file.size, size: file.size, w, h, reduced: false };
+    let side = Math.min(IMG_MAX_SIDE, Math.max(w, h)), best = null;
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+    for (let pass = 0; pass < 4 && !(best && best.size <= IMG_TARGET_BYTES); pass++) {
+      const k = side / Math.max(w, h);
+      cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(im, 0, 0, cv.width, cv.height);
+      for (const q of [0.85, 0.75, 0.62]) {
+        let d = cv.toDataURL('image/webp', q);
+        if (!d.startsWith('data:image/webp')) {   // navegador sin WebP: JPEG sobre fondo blanco
+          ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over';
+          d = cv.toDataURL('image/jpeg', q);
+        }
+        best = { data: d, size: dataURLBytes(d), w: cv.width, h: cv.height };
+        if (best.size <= IMG_TARGET_BYTES) break;
+      }
+      side = Math.round(side * 0.75);
+    }
+    return { ...best, original: file.size, reduced: true };
+  }
+
   function makeRewardCrud() {
     const form = $('#r-form'), E = form.elements, title = $('#r-form-title'), submit = $('#r-submit'), cancel = $('#r-cancel');
+    const prev = $('#r-image-prev'), clearImg = $('#r-image-clear'), info = $('#r-image-info'), INFO0 = info.textContent;
     E.category.innerHTML = R.CATEGORIES.map(c => `<option>${esc(c)}</option>`).join('');
-    const c = { editId: null };
+    const c = { editId: null, image: '', busy: false };
+    const setImage = (data, msg) => {
+      c.image = data || '';
+      prev.hidden = !c.image; clearImg.hidden = !c.image; $('#r-image-pick').textContent = c.image ? 'Cambiar imagen' : 'Elegir imagen';
+      prev.innerHTML = c.image ? `<img src="${esc(c.image)}" alt="Vista previa de la imagen">` : '';
+      info.textContent = msg || (c.image ? `Imagen de ${fmtKB(dataURLBytes(c.image))}.` : INFO0);
+    };
+    E.image.addEventListener('change', async () => {
+      const file = E.image.files && E.image.files[0];
+      if (!file) return;
+      showErrors(form, 'r', {});
+      c.busy = true; submit.disabled = true; info.textContent = 'Procesando imagen…';
+      try {
+        const r = await processRewardImage(file);
+        setImage(r.data, r.reduced ? `Imagen reducida de ${fmtKB(r.original)} a ${fmtKB(r.size)} (${r.w}×${r.h}).` : `Imagen de ${fmtKB(r.size)}, no hizo falta achicarla.`);
+      } catch (err) {
+        setImage(c.image);
+        showErrors(form, 'r', { image: err.message });
+      } finally { c.busy = false; submit.disabled = false; E.image.value = ''; }
+    });
+    clearImg.addEventListener('click', () => { setImage(''); E.image.focus(); });
     c.reset = () => {
-      form.reset(); c.editId = null;
+      form.reset(); c.editId = null; setImage('');
       title.textContent = 'Nueva recompensa'; submit.textContent = 'Guardar recompensa'; cancel.hidden = true;
       showErrors(form, 'r', {});
     };
@@ -1433,6 +1502,7 @@
       if (ui.rTab !== 'catalogo') goTab('catalogo');
       c.editId = id;
       E.name.value = it.name; E.category.value = it.category; E.cost.value = String(it.cost); E.description.value = it.description || '';
+      setImage(it.image || '');
       title.textContent = `Editar «${it.name}»`; submit.textContent = 'Guardar cambios'; cancel.hidden = false;
       showErrors(form, 'r', {});
       form.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -1442,7 +1512,8 @@
     form.addEventListener('keydown', e => { if (e.key === 'Escape' && c.editId) c.reset(); });
     form.addEventListener('submit', e => {
       e.preventDefault();
-      const r = Store.validateReward(readForm(form));
+      if (c.busy) return;
+      const r = Store.validateReward({ ...readForm(form), image: c.image });
       showErrors(form, 'r', r.errors);
       if (!r.ok) return;
       const wasEdit = !!c.editId;
@@ -1693,6 +1764,7 @@
       if (t.dataset.edit) { ({ measurement: mCrud, activity: aCrud, fast: fCrud, reward: rCrud })[t.dataset.edit].edit(t.dataset.id); return; }
       if (t.dataset.del) { if (t.dataset.del === 'fast') deleteFast(t.dataset.id); else if (t.dataset.del === 'reward') deleteReward(t.dataset.id); else deleteRecord(t.dataset.del, t.dataset.id); return; }
       if (t.dataset.redeem) { redeemReward(t.dataset.redeem); return; }
+      if (t.dataset.rwimg) { showRewardImage(t.dataset.rwimg); return; }
       if (t.dataset.rgo) { goTab(t.dataset.rgo); return; }
       if (t.dataset.vstop) { selectStop(t.dataset.vstop, true); $(`[data-vstop="${t.dataset.vstop}"]`).focus({ preventScroll: true }); return; }
       if (t.dataset.vstep) {
