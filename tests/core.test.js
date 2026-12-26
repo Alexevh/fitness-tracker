@@ -381,7 +381,7 @@ test('mapa: SVG con todas las paradas, un tramo por parada e ilustraciones', () 
   for (const [rk, r] of Object.entries(W.ROUTES)) assert.deepEqual(WM.ROUTES[rk].filter(p => p[2]).map(p => p[2]), r.stops.map(s => s[0]), rk);
   for (const d of W.DESTS) assert.equal(WM.segments(d.route, d.key).length, W.journey(d.key).stops.length - 1, d.key);
   for (const k of Object.keys(W.PLACES)) assert.ok(svg.includes(W.PLACES[k].name), k);
-  for (const p of W.STOPS) assert.match(WM.art(p.key, p.name), /<svg class="art"/);
+  for (const p of W.STOPS) assert.match(WM.art(p.key, p.name), WM.PHOTOS[p.key] ? /<img class="art photo" src="css\/images\// : /<svg class="art"/);
   assert.deepEqual(W.segmentAt(0), { i: 0, t: 0 });
   assert.deepEqual(W.segmentAt(1), { i: W.STOPS.length - 2, t: 1 });
 });
