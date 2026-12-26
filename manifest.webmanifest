@@ -1,0 +1,14 @@
+{
+  "name": "Avance · seguimiento corporal",
+  "short_name": "Avance",
+  "description": "Seguimiento de peso, medidas corporales y actividad física. Funciona sin conexión y guarda los datos solo en tu navegador.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#ff5a36",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

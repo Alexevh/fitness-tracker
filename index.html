@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Avance · seguimiento corporal</title>
+<meta name="description" content="Seguimiento de peso, medidas corporales, actividad física (pasos, pesas y karate), sueño y ayunos, con puntos, recompensas y niveles. Funciona sin conexión y guarda los datos solo en tu navegador.">
+<meta name="theme-color" content="#ff5a36">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-4H3zM13 3v4h8V3z"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
+    <symbol id="i-fist" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V7.5a1.5 1.5 0 0 1 3 0V11M10 10V6.5a1.5 1.5 0 0 1 3 0V10M13 10V7a1.5 1.5 0 0 1 3 0v4M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#dashboard">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff5a36"/><path d="M7 22h6v-5h6v-5h6" fill="none" stroke="#1b0904" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Avance</span>
+    </a>
+    <nav class="nav" aria-label="Secciones">
+      <a href="#dashboard" data-route="dashboard"><svg aria-hidden="true"><use href="#i-dash"/></svg><span>Dashboard</span></a>
+      <a href="#mediciones" data-route="mediciones"><svg aria-hidden="true"><use href="#i-ruler"/></svg><span>Mediciones</span></a>
+      <a href="#actividad" data-route="actividad"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span>Actividad</span></a>
+      <a href="#ayuno" data-route="ayuno"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Ayuno</span></a>
+      <a href="#viaje" data-route="viaje"><svg aria-hidden="true"><use href="#i-map"/></svg><span>Viaje</span></a>
+      <a href="#personaje" data-route="personaje"><svg aria-hidden="true"><use href="#i-fist"/></svg><span>Personaje</span></a>
+      <a href="#recompensas" data-route="recompensas"><svg aria-hidden="true"><use href="#i-trophy"/></svg><span>Recompensas</span></a>
+      <a href="#objetivos" data-route="objetivos"><svg aria-hidden="true"><use href="#i-target"/></svg><span>Objetivos</span></a>
+    </nav>
+    <p class="privacy" title="Los datos se guardan solo en este navegador"><svg aria-hidden="true"><use href="#i-lock"/></svg><span>Solo en tu equipo</span></p>
+  </div>
+</header>
+
+<div id="storage-warn" class="banner" role="alert" hidden>
+  <div class="wrap">No se puede guardar en el almacenamiento de este navegador (¿modo privado o espacio lleno?). Los cambios se perderán al cerrar la pestaña: exportá un respaldo JSON desde Objetivos.</div>
+</div>
+
+<main id="main">
+
+<!-- ============================== DASHBOARD ============================== -->
+<section class="view" id="view-dashboard" data-view="dashboard" aria-labelledby="h-dashboard" hidden>
+  <h1 id="h-dashboard" class="sr-only" tabindex="-1">Dashboard</h1>
+
+  <div id="dash-empty" class="band-accent empty-hero" hidden>
+    <div class="wrap">
+      <h2>Tu progreso, medido con calma</h2>
+      <p>Anotá peso y medidas, registrá pasos, pesas, karate, sueño y tus ayunos, y mirá cómo evoluciona todo junto. Los datos quedan solo en este navegador y la app funciona sin conexión.</p>
+      <div class="row-btns">
+        <a class="btn primary" href="#mediciones">Registrar primera medición</a>
+        <button class="btn" type="button" data-action="sample">Cargar datos de ejemplo</button>
+        <a class="btn" href="#objetivos">Definir objetivo</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="dash-main">
+    <div class="band-accent hero">
+      <div class="wrap hero-grid">
+        <div class="hero-figures" id="hero-figures"></div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Evolución del peso</h2>
+            <div class="seg" role="group" aria-label="Rango del gráfico de peso" data-seg="wRange">
+              <button type="button" data-v="1m">1 mes</button><button type="button" data-v="3m">3 meses</button><button type="button" data-v="6m">6 meses</button><button type="button" data-v="all">Todo</button>
+            </div>
+          </div>
+          <div class="chart" id="ch-weight" style="--h:300px"></div>
+          <div class="chart-foot" aria-hidden="true">
+            <span class="key"><i style="--c:var(--c-weight)"></i>Peso medido</span>
+            <span class="key"><i style="--c:var(--c-trend)"></i>Promedio 7 días</span>
+            <span class="key" id="key-plan"><i class="dash" style="--c:var(--c-plan)"></i>Plan hacia el objetivo</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <section class="block" aria-labelledby="h-week">
+        <div class="block-head"><h2 id="h-week">Esta semana</h2><p class="muted small" id="week-range"></p></div>
+        <div class="kpis" id="kpis"></div>
+      </section>
+
+      <div class="block grid2">
+        <section class="card" aria-labelledby="h-body">
+          <div class="card-head">
+            <h2 id="h-body">Medidas corporales</h2>
+            <div class="seg" role="group" aria-label="Escala de las medidas" data-seg="bodyMode">
+              <button type="button" data-v="delta">Cambio</button><button type="button" data-v="abs">Valor</button>
+            </div>
+          </div>
+          <div class="chips" id="body-chips" role="group" aria-label="Medidas visibles" style="margin-bottom:10px"></div>
+          <div class="chart" id="ch-body" style="--h:260px"></div>
+          <ul class="changes" id="body-changes"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="h-act">
+          <div class="card-head">
+            <h2 id="h-act">Actividad</h2>
+            <div class="seg" role="group" aria-label="Métrica de actividad" data-seg="aMetric">
+              <button type="button" data-v="steps">Pasos</button><button type="button" data-v="weights">Pesas</button><button type="button" data-v="karate">Karate</button><button type="button" data-v="sleep">Sueño</button>
+            </div>
+          </div>
+          <div class="controls">
+            <div class="seg" role="group" aria-label="Rango del gráfico de actividad" data-seg="aRange">
+              <button type="button" data-v="1m">1 mes</button><button type="button" data-v="3m">3 meses</button><button type="button" data-v="6m">6 meses</button>
+            </div>
+            <span class="muted small" id="act-sub"></span>
+          </div>
+          <div class="chart grow" id="ch-act" style="--h:260px"></div>
+        </section>
+      </div>
+
+      <section class="block card" aria-labelledby="h-corr">
+        <div class="card-head">
+          <div>
+            <h2 id="h-corr">Actividad, sueño y ayuno entre mediciones de peso</h2>
+            <p class="muted small">Cada periodo va de una medición de peso a la siguiente. Se suma la actividad (con el sueño y las horas de ayuno) desde el día de la primera medición hasta el día anterior a la segunda.</p>
+          </div>
+        </div>
+        <div class="controls">
+          <span><span class="lab" id="lab-seg">Periodos de al menos</span>
+            <span class="seg" role="group" aria-labelledby="lab-seg" data-seg="segMin">
+              <button type="button" data-v="1">1 día</button><button type="button" data-v="7">7 días</button><button type="button" data-v="14">14 días</button>
+            </span></span>
+        </div>
+        <div id="corr-body"></div>
+        <p class="callout" style="margin-top:16px"><b>Correlación no es causalidad.</b> El peso también varía por alimentación, hidratación, sal, sueño, estrés, ciclo hormonal y la hora en que te pesás. Estos números muestran qué cambió al mismo tiempo, no qué provocó el cambio.</p>
+        <h3 style="margin-top:22px">Detalle por periodo</h3>
+        <div class="scroll" id="periods-table"></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== MEDICIONES ============================== -->
+<section class="view" id="view-mediciones" data-view="mediciones" aria-labelledby="h-mediciones" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-mediciones" tabindex="-1">Mediciones</h1>
+      <p>Peso y perímetros corporales. Para comparar bien, medite a la misma hora y en las mismas condiciones.</p></div>
+    </div>
+    <div class="split">
+      <form id="m-form" class="card form" novalidate aria-labelledby="m-form-title">
+        <div class="form-head"><h2 id="m-form-title">Nueva medición</h2><button type="button" class="btn ghost sm" id="m-cancel" hidden>Cancelar edición</button></div>
+        <p class="form-err" id="m-form-err" role="alert" hidden></p>
+        <div class="field">
+          <label for="m-date">Fecha <span class="unit">DD/MM/AAAA</span></label>
+          <div class="date-field"><input id="m-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+          <p class="err" id="m-date-err"></p>
+        </div>
+        <div class="fgrid">
+          <div class="field"><label for="m-weight">Peso <span class="unit">kg</span></label><input id="m-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" placeholder="82,4"><p class="err" id="m-weight-err"></p></div>
+          <div class="field"><label for="m-waist">Cintura <span class="unit">cm</span></label><input id="m-waist" name="waist" type="text" inputmode="decimal" autocomplete="off" placeholder="96"><p class="err" id="m-waist-err"></p></div>
+          <div class="field"><label for="m-back">Espalda <span class="unit">cm</span></label><input id="m-back" name="back" type="text" inputmode="decimal" autocomplete="off" placeholder="112"><p class="err" id="m-back-err"></p></div>
+          <div class="field"><label for="m-legs">Piernas <span class="unit">cm</span></label><input id="m-legs" name="legs" type="text" inputmode="decimal" autocomplete="off" placeholder="60"><p class="err" id="m-legs-err"></p></div>
+          <div class="field"><label for="m-arms">Brazos <span class="unit">cm</span></label><input id="m-arms" name="arms" type="text" inputmode="decimal" autocomplete="off" placeholder="36"><p class="err" id="m-arms-err"></p></div>
+        </div>
+        <p class="hint">Completá solo lo que mediste: alcanza con el peso o con alguna medida. Acepta coma o punto decimal.</p>
+        <div class="field"><label for="m-notes">Notas <span class="unit">opcional</span></label><textarea id="m-notes" name="notes" rows="2" maxlength="500"></textarea><p class="err" id="m-notes-err"></p></div>
+        <div class="form-actions"><button class="btn primary" type="submit" id="m-submit">Guardar medición</button></div>
+      </form>
+
+      <section class="card" aria-labelledby="h-m-list">
+        <div class="card-head">
+          <h2 id="h-m-list">Historial</h2>
+          <div class="seg" role="group" aria-label="Filtrar historial de mediciones" data-seg="mFilter">
+            <button type="button" data-v="30">30 días</button><button type="button" data-v="90">90 días</button><button type="button" data-v="365">1 año</button><button type="button" data-v="all">Todo</button>
+          </div>
+        </div>
+        <div id="m-list"></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ACTIVIDAD ============================== -->
+<section class="view" id="view-actividad" data-view="actividad" aria-labelledby="h-actividad" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-actividad" tabindex="-1">Actividad</h1>
+      <p>Un registro por día: pasos, minutos de pesas, horas de karate, horas que dormiste la noche anterior y, si las hiciste, tus series al fallo de abdominales y flexiones. Un día de descanso también suma información: anotalo con ceros.</p></div>
+    </div>
+    <div class="split">
+      <form id="a-form" class="card form" novalidate aria-labelledby="a-form-title">
+        <div class="form-head"><h2 id="a-form-title">Nuevo registro</h2><button type="button" class="btn ghost sm" id="a-cancel" hidden>Cancelar edición</button></div>
+        <p class="form-err" id="a-form-err" role="alert" hidden></p>
+        <div class="field">
+          <label for="a-date">Fecha <span class="unit">DD/MM/AAAA</span></label>
+          <div class="date-field"><input id="a-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+          <p class="err" id="a-date-err"></p>
+        </div>
+        <div class="fgrid">
+          <div class="field"><label for="a-steps">Pasos</label><input id="a-steps" name="steps" type="text" inputmode="numeric" autocomplete="off" placeholder="8500"><p class="err" id="a-steps-err"></p></div>
+          <div class="field"><label for="a-weightsMin">Pesas <span class="unit">min</span></label><input id="a-weightsMin" name="weightsMin" type="text" inputmode="numeric" autocomplete="off" placeholder="45"><p class="err" id="a-weightsMin-err"></p></div>
+          <div class="field"><label for="a-karateHours">Karate <span class="unit">horas</span></label><input id="a-karateHours" name="karateHours" type="text" inputmode="decimal" autocomplete="off" placeholder="1,5"><p class="err" id="a-karateHours-err"></p></div>
+          <div class="field"><label for="a-sleepHours">Sueño <span class="unit">horas, noche anterior</span></label><input id="a-sleepHours" name="sleepHours" type="text" inputmode="decimal" autocomplete="off" placeholder="7,5"><p class="err" id="a-sleepHours-err"></p></div>
+        </div>
+        <fieldset class="subset">
+          <legend>Series al fallo <span class="unit">opcional · una serie, hasta no poder más</span></legend>
+          <div class="fgrid">
+            <div class="field"><label for="a-situps">Abdominales <span class="unit">repeticiones</span></label><input id="a-situps" name="situps" type="text" inputmode="numeric" autocomplete="off" placeholder="30"><p class="err" id="a-situps-err"></p></div>
+            <div class="field"><label for="a-pushups">Flexiones <span class="unit">repeticiones</span></label><input id="a-pushups" name="pushups" type="text" inputmode="numeric" autocomplete="off" placeholder="15"><p class="err" id="a-pushups-err"></p></div>
+          </div>
+        </fieldset>
+        <div class="field"><label for="a-notes">Notas <span class="unit">opcional</span></label><textarea id="a-notes" name="notes" rows="2" maxlength="500"></textarea><p class="err" id="a-notes-err"></p></div>
+        <div class="form-actions"><button class="btn primary" type="submit" id="a-submit">Guardar actividad</button></div>
+      </form>
+
+      <div class="stack-gap">
+        <section class="card" aria-labelledby="h-heat">
+          <div class="card-head"><h2 id="h-heat">Pasos de las últimas 20 semanas</h2><span class="muted small">Tocá un día para cargarlo en el formulario</span></div>
+          <div id="heat"></div>
+        </section>
+        <section class="card" aria-labelledby="h-maxsets">
+          <div class="card-head"><h2 id="h-maxsets">Series al fallo</h2><span class="muted small">Sin meta: solo tu progreso</span></div>
+          <div id="maxsets"></div>
+          <div class="chart" id="ch-maxsets" style="--h:220px"></div>
+        </section>
+        <section class="card" aria-labelledby="h-weeks">
+          <div class="card-head"><h2 id="h-weeks">Resumen semanal</h2></div>
+          <div class="scroll" id="weeks-table"></div>
+        </section>
+      </div>
+    </div>
+    <section class="card block" aria-labelledby="h-a-list">
+      <div class="card-head">
+        <h2 id="h-a-list">Historial</h2>
+        <div class="seg" role="group" aria-label="Filtrar historial de actividad" data-seg="aFilter">
+          <button type="button" data-v="30">30 días</button><button type="button" data-v="90">90 días</button><button type="button" data-v="365">1 año</button><button type="button" data-v="all">Todo</button>
+        </div>
+      </div>
+      <div id="a-list"></div>
+    </section>
+  </div>
+</section>
+
+<!-- ============================== AYUNO ============================== -->
+<section class="view" id="view-ayuno" data-view="ayuno" aria-labelledby="h-ayuno" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-ayuno" tabindex="-1">Ayuno</h1>
+      <p>Marcá cuándo empezás y cuándo terminás. El cronómetro sigue contando aunque cierres la app, porque se guarda la hora de inicio.</p></div>
+    </div>
+    <div class="fast-grid">
+      <div class="stack-gap">
+        <section class="card fast-now" aria-labelledby="h-fast-now">
+          <h2 id="h-fast-now" class="sr-only">Ayuno actual</h2>
+          <div id="fast-now"></div>
+        </section>
+          <form id="f-form" class="card form" novalidate aria-labelledby="f-form-title">
+          <div class="form-head"><h2 id="f-form-title">Registrar ayuno</h2><button type="button" class="btn ghost sm" id="f-cancel" hidden>Cancelar edición</button></div>
+          <p class="form-err" id="f-form-err" role="alert" hidden></p>
+          <fieldset class="dt-group">
+            <legend>Inicio</legend>
+            <div class="dt-row">
+              <div class="field">
+                <label for="f-startDate">Fecha <span class="unit">DD/MM/AAAA</span></label>
+                <div class="date-field"><input id="f-startDate" name="startDate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha de inicio en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+                <p class="err" id="f-startDate-err"></p>
+              </div>
+              <div class="field"><label for="f-startTime">Hora</label><input id="f-startTime" name="startTime" type="time" step="60"><p class="err" id="f-startTime-err"></p></div>
+            </div>
+          </fieldset>
+          <fieldset class="dt-group">
+            <legend>Fin <span class="unit">vacío si sigue en curso</span></legend>
+            <div class="dt-row">
+              <div class="field">
+                <label for="f-endDate">Fecha <span class="unit">DD/MM/AAAA</span></label>
+                <div class="date-field"><input id="f-endDate" name="endDate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha de fin en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+                <p class="err" id="f-endDate-err"></p>
+              </div>
+              <div class="field"><label for="f-endTime">Hora</label><input id="f-endTime" name="endTime" type="time" step="60"><p class="err" id="f-endTime-err"></p></div>
+            </div>
+          </fieldset>
+          <div class="field"><label for="f-targetH">Meta <span class="unit">horas</span></label><input id="f-targetH" name="targetH" type="text" inputmode="decimal" autocomplete="off" placeholder="16"><p class="err" id="f-targetH-err"></p></div>
+          <div class="field"><label for="f-notes">Notas <span class="unit">opcional</span></label><textarea id="f-notes" name="notes" rows="2" maxlength="500"></textarea><p class="err" id="f-notes-err"></p></div>
+          <div class="form-actions"><button class="btn primary" type="submit" id="f-submit">Guardar ayuno</button></div>
+        </form>
+        </div>
+      <div class="stack-gap">
+      <section class="card" aria-labelledby="h-fast-stats">
+        <div class="card-head">
+          <h2 id="h-fast-stats">Tus ayunos</h2>
+          <div class="seg" role="group" aria-label="Periodo de las estadísticas de ayuno" data-seg="fRange">
+            <button type="button" data-v="7">7 días</button><button type="button" data-v="30">30 días</button><button type="button" data-v="90">90 días</button>
+          </div>
+        </div>
+        <dl class="plan-list fast-stats" id="fast-stats"></dl>
+        <div class="chart" id="ch-fast" style="--h:300px;margin-top:16px"></div>
+        <div class="chart-foot" aria-hidden="true">
+          <span class="key"><i style="--c:var(--c-fast)"></i>Horas de ayuno, por día en que terminó</span>
+          <span class="key"><i style="--c:var(--link)"></i>Meta habitual</span>
+        </div>
+      </section>
+      <p class="callout">El ayuno no es adecuado para todas las personas (por ejemplo, durante el embarazo, con diabetes o antecedentes de trastornos de la conducta alimentaria). Si tenés dudas, consultalo con un profesional de la salud.</p>
+      </div>
+    </div>
+      <section class="card block" aria-labelledby="h-f-list">
+        <div class="card-head">
+          <h2 id="h-f-list">Historial</h2>
+          <div class="seg" role="group" aria-label="Filtrar historial de ayunos" data-seg="fFilter">
+            <button type="button" data-v="30">30 días</button><button type="button" data-v="90">90 días</button><button type="button" data-v="365">1 año</button><button type="button" data-v="all">Todo</button>
+          </div>
+        </div>
+        <div id="f-list"></div>
+      </section>
+  </div>
+</section>
+
+<!-- ============================== VIAJE ============================== -->
+<section class="view" id="view-viaje" data-view="viaje" aria-labelledby="h-viaje" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-viaje" tabindex="-1">Viaje por la Tierra Media</h1>
+      <p>Cada mes, un viaje nuevo desde Hobbiton hasta el destino que elijas. El recorrido completo equivale a tu meta del mes y avanzás con los pasos que registrás cada día.</p></div>
+      <label class="week-pick"><span class="lab">Mes</span><select id="v-month"></select></label>
+    </div>
+  </div>
+  <div class="wrap wrap-map">
+    <div class="wm-shell" id="wm-shell">
+      <div class="wm-box" id="wm-box" tabindex="0" role="group" aria-label="Mapa del viaje. Usá las flechas para desplazarlo y + o − para acercar o alejar."></div>
+      <div class="wm-hud" id="wm-hud" aria-hidden="true"></div>
+      <div class="wm-tools" role="group" aria-label="Controles del mapa">
+        <button type="button" class="wm-btn" data-wm="in" aria-label="Acercar">+</button>
+        <button type="button" class="wm-btn" data-wm="out" aria-label="Alejar">−</button>
+        <button type="button" class="wm-btn" data-wm="fit" aria-label="Ver el mapa completo">⤢</button>
+        <button type="button" class="wm-btn" data-wm="me" aria-label="Centrar en tu posición">◎</button>
+      </div>
+    </div>
+  </div>
+  <div class="wrap">
+    <div id="v-done"></div>
+    <div class="block viaje-grid">
+      <section class="card" aria-labelledby="h-v-state">
+        <div class="card-head"><h2 id="h-v-state">Tu avance</h2><span class="muted small" id="v-month-lbl"></span></div>
+        <div id="v-state"></div>
+        <form id="v-steps-form" class="form v-steps" novalidate aria-labelledby="h-v-steps">
+          <h3 id="h-v-steps">Registrar pasos del reloj</h3>
+          <p class="form-err" id="v-form-err" role="alert" hidden></p>
+          <div class="fgrid">
+            <div class="field">
+              <label for="v-date">Fecha <span class="unit">DD/MM/AAAA</span></label>
+              <div class="date-field"><input id="v-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+              <p class="err" id="v-date-err"></p>
+            </div>
+            <div class="field"><label for="v-steps">Pasos del día</label><input id="v-steps" name="steps" type="text" inputmode="numeric" autocomplete="off" placeholder="9500"><p class="err" id="v-steps-err"></p></div>
+          </div>
+          <p class="hint" id="v-steps-hint" aria-live="polite"></p>
+          <div class="form-actions"><button class="btn primary" type="submit">Guardar pasos</button></div>
+        </form>
+      </section>
+      <section class="card v-journal" aria-labelledby="h-v-place" aria-live="polite">
+        <div class="card-head"><h2 id="h-v-place">Diario de viaje</h2></div>
+        <div id="v-place"></div>
+      </section>
+    </div>
+    <section class="card block" aria-labelledby="h-v-stops">
+      <div class="card-head"><h2 id="h-v-stops">Itinerario</h2><span class="muted small">Tocá un lugar para leer su historia</span></div>
+      <ol class="stops" id="v-stops"></ol>
+    </section>
+    <form id="wv-form" class="card block form" novalidate aria-labelledby="h-wv">
+      <h2 id="h-wv">Meta del mes</h2>
+      <p class="muted small">Los cambios valen desde este mes. Los meses anteriores conservan la meta y el factor con que se calcularon.</p>
+      <p class="form-err" id="wv-form-err" role="alert" hidden></p>
+      <div class="fgrid">
+        <div class="field"><label for="wv-dest">Destino</label><select id="wv-dest" name="dest"></select><p class="err" id="wv-dest-err"></p></div>
+        <div class="field"><label for="wv-unit">Medir en</label><select id="wv-unit" name="unit"><option value="km">Kilómetros</option><option value="steps">Pasos</option></select><p class="err" id="wv-unit-err"></p></div>
+        <div class="field"><label for="wv-goal">Meta mensual <span class="unit" id="wv-goal-unit">km</span></label><input id="wv-goal" name="goal" type="text" inputmode="decimal" autocomplete="off" placeholder="120"><p class="err" id="wv-goal-err"></p></div>
+        <div class="field"><label for="wv-stepsPerKm">Pasos por kilómetro</label><input id="wv-stepsPerKm" name="stepsPerKm" type="text" inputmode="decimal" autocomplete="off" placeholder="1300"><p class="err" id="wv-stepsPerKm-err"></p></div>
+      </div>
+      <p class="hint">Todos los viajes salen de Hobbiton y las paradas se reparten en proporción hasta el destino. Kilómetros = pasos ÷ pasos por kilómetro. Con 1.300 pasos por kilómetro, 10.000 pasos son 7,69 km. Si tu reloj indica otra relación, ajustala acá.</p>
+      <div class="form-actions"><button class="btn primary" type="submit">Guardar meta</button></div>
+    </form>
+    <p class="muted small" style="margin-top:16px">Mapa e ilustraciones dibujados para esta app, inspirados en la geografía de <i>El Señor de los Anillos</i>, de J. R. R. Tolkien. No es material oficial.</p>
+  </div>
+</section>
+
+<!-- ============================== RECOMPENSAS ============================== -->
+<section class="view" id="view-recompensas" data-view="recompensas" aria-labelledby="h-recompensas" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-recompensas" tabindex="-1">Recompensas</h1>
+      <p>Sumá puntos cerrando cada semana, canjealos por premios que elijas vos y subí de nivel a medida que cambia tu peso.</p></div>
+      <div class="seg" role="group" aria-label="Apartado de recompensas" data-seg="rTab">
+        <button type="button" data-v="resumen">Resumen</button><button type="button" data-v="semana">Semana</button><button type="button" data-v="catalogo">Catálogo</button><button type="button" data-v="progresion">Progresión</button>
+      </div>
+    </div>
+
+    <div data-rtab="resumen" id="r-summary"></div>
+
+    <div data-rtab="semana" hidden>
+      <section class="card" aria-labelledby="h-r-week">
+        <div class="card-head">
+          <h2 id="h-r-week">Evaluación semanal</h2>
+          <label class="week-pick"><span class="lab">Semana</span><select id="r-week-sel"></select></label>
+        </div>
+        <div id="r-week"></div>
+      </section>
+    </div>
+
+    <div data-rtab="catalogo" hidden>
+      <div class="split">
+        <form id="r-form" class="card form" novalidate aria-labelledby="r-form-title">
+          <div class="form-head"><h2 id="r-form-title">Nueva recompensa</h2><button type="button" class="btn ghost sm" id="r-cancel" hidden>Cancelar edición</button></div>
+          <p class="form-err" id="r-form-err" role="alert" hidden></p>
+          <div class="field"><label for="r-name">Nombre</label><input id="r-name" name="name" type="text" maxlength="80" autocomplete="off" placeholder="Un pincel de calidad"><p class="err" id="r-name-err"></p></div>
+          <div class="fgrid">
+            <div class="field"><label for="r-category">Categoría</label><select id="r-category" name="category"></select><p class="err" id="r-category-err"></p></div>
+            <div class="field"><label for="r-cost">Costo <span class="unit">puntos</span></label><input id="r-cost" name="cost" type="text" inputmode="numeric" autocomplete="off" placeholder="800"><p class="err" id="r-cost-err"></p></div>
+          </div>
+          <div class="field"><label for="r-description">Descripción <span class="unit">opcional</span></label><textarea id="r-description" name="description" rows="2" maxlength="300"></textarea><p class="err" id="r-description-err"></p></div>
+          <div class="field"><span class="lbl-like" id="r-image-lbl">Imagen <span class="unit">opcional</span></span>
+            <div class="rw-img-field">
+              <div class="rw-img-prev" id="r-image-prev" hidden></div>
+              <div class="rw-img-ctrl">
+                <input id="r-image" name="image" type="file" accept="image/*" class="sr-only" aria-labelledby="r-image-lbl r-image-pick">
+                <div class="row-btns"><label for="r-image" class="btn sm" id="r-image-pick">Elegir imagen</label>
+                <button type="button" class="btn sm ghost danger" id="r-image-clear" hidden>Quitar imagen</button></div>
+                <p class="hint small muted" id="r-image-info">Si es muy pesada se achica automáticamente.</p>
+              </div>
+            </div>
+            <p class="err" id="r-image-err"></p></div>
+          <div class="form-actions"><button class="btn primary" type="submit" id="r-submit">Guardar recompensa</button></div>
+        </form>
+        <section class="card" aria-labelledby="h-r-cat">
+          <div class="card-head"><h2 id="h-r-cat">Catálogo</h2><p class="balance" id="r-balance"></p></div>
+          <div id="r-catalog"></div>
+        </section>
+      </div>
+    </div>
+
+    <div data-rtab="progresion" hidden>
+      <section class="card" aria-labelledby="h-r-levels">
+        <div class="card-head"><h2 id="h-r-levels">Niveles</h2><span class="muted small">Dependen solo de tu último peso registrado, no de los puntos.</span></div>
+        <div id="r-next"></div>
+        <ol class="levels" id="r-levels"></ol>
+      </section>
+      <details class="card block" id="lv-box">
+        <summary><h2>Configurar niveles</h2></summary>
+        <form id="lv-form" class="form" novalidate style="margin-top:14px">
+          <p class="small" id="lv-base"></p>
+          <p class="form-err" id="lv-form-err" role="alert" hidden></p>
+          <div class="lv-rows" id="lv-rows"></div>
+          <p class="hint">El umbral es el peso máximo para estar en ese nivel (acepta dos decimales, por ejemplo 89,99). El nivel 1 es todo lo que está por encima del nivel 2. Si dejás un umbral vacío se reparte automáticamente entre los niveles vecinos.</p>
+          <div class="form-actions"><button class="btn primary" type="submit">Guardar niveles</button><button class="btn" type="button" data-action="lv-reset">Volver a los valores sugeridos</button></div>
+        </form>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== PERSONAJE (RPG) ============================== -->
+<section class="view" id="view-personaje" data-view="personaje" aria-labelledby="h-personaje" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-personaje" tabindex="-1">Personaje</h1>
+      <p>Tu karateka evoluciona con tus registros reales: el peso define la constitución, las pesas y las series al fallo la fuerza, y el karate y tus exámenes el dominio marcial.</p></div>
+      <div class="seg" role="group" aria-label="Apartado del personaje" id="rpg-tabs">
+        <button type="button" data-rpgtab="ficha">Ficha</button><button type="button" data-rpgtab="historia">Historia</button><button type="button" data-rpgtab="cinturones">Cinturones</button><button type="button" data-rpgtab="config">Configuración</button>
+      </div>
+    </div>
+
+    <div data-rpgpane="ficha" id="rpg-ficha"></div>
+
+    <div data-rpgpane="historia" hidden>
+      <section class="card" aria-labelledby="h-rpg-cmp">
+        <div class="card-head"><h2 id="h-rpg-cmp">Antes y ahora</h2>
+          <div class="rpg-cmp-pick"><label><span class="lab">Desde</span> <select id="rpg-cmp-a"></select></label> <label><span class="lab">Hasta</span> <select id="rpg-cmp-b"></select></label></div>
+        </div>
+        <div id="rpg-cmp" class="rpg-cmp"></div>
+      </section>
+      <section class="card block" aria-labelledby="h-rpg-ach">
+        <div class="card-head"><h2 id="h-rpg-ach">Logros</h2><span class="muted small">Se conservan para siempre, aunque cambies la configuración.</span></div>
+        <ol class="rpg-ach" id="rpg-ach"></ol>
+      </section>
+    </div>
+
+    <div data-rpgpane="cinturones" hidden>
+      <div class="split">
+        <form id="rpg-exam-form" class="card form" novalidate aria-labelledby="h-rpg-exam">
+          <div class="form-head"><h2 id="h-rpg-exam">Registrar examen aprobado</h2></div>
+          <p class="hint">El cinturón cambia solo cuando registrás un examen aprobado. Las horas de karate no lo cambian.</p>
+          <p class="form-err" id="rpg-exam-form-err" role="alert" hidden></p>
+          <div class="field"><label for="rpg-exam-date">Fecha del examen</label>
+            <div class="date-field"><input id="rpg-exam-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+            <p class="err" id="rpg-exam-date-err"></p></div>
+          <div class="field"><label for="rpg-exam-belt">Cinturón obtenido</label><select id="rpg-exam-belt" name="belt"></select><p class="err" id="rpg-exam-belt-err"></p></div>
+          <div class="field"><label for="rpg-exam-notes">Notas <span class="unit">opcional</span></label><textarea id="rpg-exam-notes" name="notes" rows="2" maxlength="500"></textarea></div>
+          <div class="form-actions"><button class="btn primary" type="submit">Registrar examen</button></div>
+        </form>
+        <section class="card" aria-labelledby="h-rpg-belts">
+          <div class="card-head"><h2 id="h-rpg-belts">Graduaciones</h2><span class="muted small" id="rpg-belt-now"></span></div>
+          <ol class="rpg-belts" id="rpg-belts"></ol>
+        </section>
+      </div>
+    </div>
+
+    <div data-rpgpane="config" hidden>
+      <section class="card" aria-labelledby="h-rpg-char">
+        <div class="card-head"><h2 id="h-rpg-char">Tu personaje</h2></div>
+        <div class="rpg-pick" id="rpg-pick" role="radiogroup" aria-label="Personaje"></div>
+        <div class="field rpg-name"><label for="rpg-name">Nombre <span class="unit">opcional</span></label><input id="rpg-name" type="text" maxlength="40" autocomplete="off" placeholder="Tu nombre de karateka"></div>
+      </section>
+      <form id="rpg-cfg-form" class="card form block" novalidate aria-labelledby="h-rpg-cfg">
+        <div class="form-head"><h2 id="h-rpg-cfg">Metas, hitos y puntos</h2></div>
+        <p class="hint">Cambiar estos valores no borra los logros ya obtenidos. Los hitos son números separados por espacios.</p>
+        <p class="form-err" id="rpg-cfg-form-err" role="alert" hidden></p>
+        <div id="rpg-cfg-fields"></div>
+        <div class="form-actions"><button class="btn primary" type="submit">Guardar configuración</button><button class="btn" type="button" id="rpg-cfg-reset">Volver a los valores sugeridos</button></div>
+      </form>
+      <form id="rpg-beltsys-form" class="card form block" novalidate aria-labelledby="h-rpg-beltsys">
+        <div class="form-head"><h2 id="h-rpg-beltsys">Sistema de cinturones</h2></div>
+        <p class="hint">En orden, del primero al último. La barra es opcional (por ejemplo, azul con barra amarilla). No se puede quitar un cinturón que tenga un examen registrado.</p>
+        <p class="form-err" id="rpg-beltsys-form-err" role="alert" hidden></p>
+        <div class="field"><label for="rpg-start-belt">Cinturón con el que empezaste</label><select id="rpg-start-belt"></select></div>
+        <div id="rpg-beltsys-rows" class="rpg-bs-rows"></div>
+        <div class="form-actions"><button class="btn" type="button" id="rpg-bs-add">Agregar cinturón</button><button class="btn primary" type="submit">Guardar cinturones</button><button class="btn" type="button" id="rpg-bs-reset">Volver al sistema Kyokushin</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== OBJETIVOS ============================== -->
+<section class="view" id="view-objetivos" data-view="objetivos" aria-labelledby="h-objetivos" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-objetivos" tabindex="-1">Objetivos</h1>
+      <p>Definí de dónde partís, a dónde querés llegar y para cuándo. También tus metas de actividad y la gestión de tus datos.</p></div>
+    </div>
+    <div class="split">
+      <form id="g-form" class="card form" novalidate aria-labelledby="g-form-title">
+        <h2 id="g-form-title">Peso y fechas</h2>
+        <p class="form-err" id="g-form-err" role="alert" hidden></p>
+        <div class="fgrid">
+          <div class="field"><label for="g-startWeight">Peso inicial <span class="unit">kg</span></label><input id="g-startWeight" name="startWeight" type="text" inputmode="decimal" autocomplete="off"><p class="err" id="g-startWeight-err"></p></div>
+          <div class="field">
+            <label for="g-startDate">Fecha inicial</label>
+            <div class="date-field"><input id="g-startDate" name="startDate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha inicial en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+            <p class="err" id="g-startDate-err"></p>
+          </div>
+          <div class="field"><label for="g-targetWeight">Peso objetivo <span class="unit">kg</span></label><input id="g-targetWeight" name="targetWeight" type="text" inputmode="decimal" autocomplete="off"><p class="err" id="g-targetWeight-err"></p></div>
+          <div class="field">
+            <label for="g-targetDate">Fecha objetivo</label>
+            <div class="date-field"><input id="g-targetDate" name="targetDate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha objetivo en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+            <p class="err" id="g-targetDate-err"></p>
+          </div>
+          <div class="field"><label for="g-height">Altura <span class="unit">cm, opcional</span></label><input id="g-height" name="height" type="text" inputmode="decimal" autocomplete="off" placeholder="175"><p class="err" id="g-height-err"></p></div>
+        </div>
+        <div><button type="button" class="btn sm" id="g-fill">Usar mi primera medición como inicio</button></div>
+        <h2 class="sub">Metas de actividad, sueño y ayuno</h2>
+        <div class="fgrid">
+          <div class="field"><label for="g-steps">Pasos <span class="unit">por día</span></label><input id="g-steps" name="steps" type="text" inputmode="numeric" autocomplete="off"><p class="err" id="g-steps-err"></p></div>
+          <div class="field"><label for="g-weightsWeek">Pesas <span class="unit">min por semana</span></label><input id="g-weightsWeek" name="weightsWeek" type="text" inputmode="numeric" autocomplete="off"><p class="err" id="g-weightsWeek-err"></p></div>
+          <div class="field"><label for="g-karateWeek">Karate <span class="unit">h por semana</span></label><input id="g-karateWeek" name="karateWeek" type="text" inputmode="decimal" autocomplete="off"><p class="err" id="g-karateWeek-err"></p></div>
+          <div class="field"><label for="g-fastH">Ayuno <span class="unit">h, meta habitual</span></label><input id="g-fastH" name="fastH" type="text" inputmode="decimal" autocomplete="off" placeholder="16"><p class="err" id="g-fastH-err"></p></div>
+          <div class="field"><label for="g-sleepH">Sueño <span class="unit">h por noche</span></label><input id="g-sleepH" name="sleepH" type="text" inputmode="decimal" autocomplete="off" placeholder="8"><p class="err" id="g-sleepH-err"></p></div>
+        </div>
+        <div class="form-actions"><button class="btn primary" type="submit">Guardar objetivos</button></div>
+      </form>
+
+      <div class="stack-gap">
+        <section class="card" aria-labelledby="h-plan" id="plan-card">
+          <h2 id="h-plan">Tu plan</h2>
+          <div id="plan-body"></div>
+        </section>
+
+        <section class="card" aria-labelledby="h-data">
+          <h2 id="h-data">Tus datos</h2>
+          <p class="muted small" style="margin:6px 0 14px">Todo se guarda en este navegador (localStorage); nada se envía a ningún servidor. Exportá un respaldo de vez en cuando: si borrás los datos del navegador, se pierden.</p>
+          <p class="small" id="data-stats" style="margin-bottom:14px"></p>
+          <div class="data-actions">
+            <button class="btn" type="button" data-action="export-json"><svg aria-hidden="true"><use href="#i-down"/></svg>Respaldo completo (JSON)</button>
+            <button class="btn" type="button" data-action="export-csv-m"><svg aria-hidden="true"><use href="#i-down"/></svg>Mediciones (CSV)</button>
+            <button class="btn" type="button" data-action="export-csv-a"><svg aria-hidden="true"><use href="#i-down"/></svg>Actividad (CSV)</button>
+            <button class="btn" type="button" data-action="export-csv-f"><svg aria-hidden="true"><use href="#i-down"/></svg>Ayunos (CSV)</button>
+            <label class="btn file-btn"><svg aria-hidden="true"><use href="#i-up"/></svg>Importar JSON o CSV<input type="file" id="import-file" accept=".json,.csv,application/json,text/csv"></label>
+            <button class="btn" type="button" data-action="sample">Cargar datos de ejemplo</button>
+            <button class="btn danger" type="button" data-action="clear">Borrar todos los datos</button>
+          </div>
+          <details style="margin-top:16px" class="small">
+            <summary>Formato de los CSV</summary>
+            <p class="muted" style="margin-top:8px">Separador punto y coma, coma decimal y fechas DD/MM/AAAA. Columnas de mediciones: <code>fecha;peso_kg;cintura_cm;espalda_cm;piernas_cm;brazos_cm;notas</code>. Columnas de actividad: <code>fecha;pasos;pesas_min;karate_h;sueno_h;notas</code>. Columnas de ayunos: <code>inicio;fin;horas;meta_h;notas</code>, con fecha y hora DD/MM/AAAA HH:MM (fin vacío si está en curso). Al importar se reconocen también encabezados en inglés y separadores coma o tabulación.</p>
+          </details>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">Avance funciona sin conexión y no envía datos a ningún servidor. Los análisis muestran coincidencias en el tiempo, no relaciones de causa y efecto, y no reemplazan el consejo de un profesional de la salud.</div>
+</footer>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="dlg" aria-labelledby="dlg-title" aria-describedby="dlg-body">
+  <form method="dialog" class="dlg">
+    <h2 id="dlg-title"></h2>
+    <div id="dlg-body"></div>
+    <div class="dlg-btns" id="dlg-btns"></div>
+  </form>
+</dialog>
+
+<script src="js/utils.js"></script>
+<script src="js/rewards.js"></script>
+<script src="js/walk.js"></script>
+<script src="js/walkrelief.js"></script>
+<script src="js/walkmap.js"></script>
+<script src="js/rpg.js"></script>
+<script src="js/store.js"></script>
+<script src="js/analytics.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/rpgview.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
