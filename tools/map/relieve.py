@@ -183,6 +183,8 @@ def wobble(pts, amp, cells):
 ridge = warp(1 - np.abs(fbm(22, 6, 0.55) * 2 - 1))
 ridge2 = 1 - np.abs(fbm(60, 4, 0.5) * 2 - 1)
 mtn = np.zeros((H, W), np.float32); snow_k = np.zeros((H, W), np.float32); dark_k = np.zeros((H, W), np.float32)
+RANGE_DATA = []
+MTN_K = 0.38                                     # el relieve del mapa de alturas es la base; los picos son objetos 3D
 for r in G['RANGES']:
     o = r['o']; hmax = o.get('hMax', 30); spread = o.get('spread', 0) * (o.get('rows', 1) > 1)
     p, n = wobble(catmull(r['pts']), 5 + spread * 0.5, max(3, n_pts := len(r['pts']) * 2))
@@ -190,6 +192,7 @@ for r in G['RANGES']:
     wv = noise1d(n, n_pts * 2); hv = noise1d(n, n_pts * 3)
     radii = (hmax * 0.85 + spread) * S * (0.65 + 0.6 * wv) * (0.55 + 0.45 * taper)
     heights = (hmax / 36) * 0.75 * (0.6 + 0.6 * hv) * (0.35 + 0.65 * taper)
+    RANGE_DATA.append({'name': r['name'], 'p': p, 'radii': radii / S, 'heights': heights, 'snow': o.get('snow', 0), 'rows': o.get('rows', 1), 'spread': spread})
     f = np.zeros((H, W), np.float32)
     stamp_max(f, p * S, radii, heights)
     foot = np.zeros((H, W), np.float32)          # estribaciones: banda más ancha y baja
@@ -200,6 +203,7 @@ for r in G['RANGES']:
 mtn = mtn * (0.30 + 0.85 * ridge ** 1.3) * (0.8 + 0.3 * ridge2)
 log('cordilleras')
 doom_info = None
+volc = np.zeros((H, W), np.float32)
 for pk in G['PEAKS']:
     cx, cy, rad = pk['x'], pk['y'] - pk['h'] * 0.3, pk['h'] * (1.3 if pk['name'] == 'Monte del Destino' else 1.05)
     rr = radial(cx, cy, rad)
@@ -207,7 +211,7 @@ for pk in G['PEAKS']:
         cone = np.clip(1 - rr, 0, 1) ** 1.1 * 0.75 - np.exp(-(rr / 0.12) ** 2) * 0.16
         doom_info = (cx, cy, rad, rr)
         dark_k = np.maximum(dark_k, np.clip(1.2 - rr, 0, 1))
-        mtn = np.maximum(mtn, cone * (0.9 + 0.15 * ridge2))
+        volc = np.maximum(volc, cone * (0.9 + 0.15 * ridge2))
     else:
         cone = np.clip(1 - rr, 0, 1) ** 1.3 * 0.95
         mtn = np.maximum(mtn, cone * (0.55 + 0.6 * ridge ** 1.2))
@@ -225,7 +229,7 @@ forest = np.zeros((H, W), np.float32)
 for f_ in G['FORESTS']: forest = np.maximum(forest, poly_mask(catmull(f_, closed=True)))
 canopy = sstep(0.25, 0.8, fbm(int(MW / 4.5), 2, 0.3))
 forest = sstep(0.4, 0.62, blur(forest, 7 * S) + (n_mid - 0.5) * 0.5 + (canopy - 0.5) * 0.35) * land
-groves = sstep(0.73, 0.8, fbm(22, 3, 0.5)) * sstep(0.85, 1.0, shore) * land        # bosquecillos sueltos
+groves = sstep(0.64, 0.72, fbm(22, 3, 0.5)) * (1 - np.exp(-(((gxr := (np.mgrid[0:H, 0:W][1] + 0.5) / S) - 930) ** 2 + ((np.mgrid[0:H, 0:W][0] + 0.5) / S - 770) ** 2) / 160 ** 2)) * sstep(0.85, 1.0, shore) * land        # bosquecillos sueltos
 groves *= (1 - sstep(0.03, 0.15, mtn)) * (1 - np.clip(mordor * 1.5, 0, 1)) * (1 - sstep(0.3, 0.6, gorg))
 forest = np.maximum(forest, groves * sstep(0.35, 0.6, canopy) * 0.9)
 mx, my = G['MARSH']['x'], G['MARSH']['y']
@@ -249,27 +253,33 @@ riv *= land
 riparian = blur(riv, 9 * S)
 log('bosques, ríos y ciénagas')
 
-# Altura (unidades relativas; el mar queda plano en 0).
+# Altura (unidades relativas; el mar queda plano en 0). La tierra es una meseta sobre el mar:
+# acantilados en la mayor parte de la costa y playas suaves donde el ruido lo indica.
 rolling = (1 - np.abs(fbm(14, 4, 0.5) * 2 - 1)) ** 2
-base = 0.010 + inland * (0.05 * n_big ** 1.6 + 0.018 * rolling) + 0.006 * n_mid + 0.002 * n_fine
-hgt = base + mtn + hill + gorg * (0.02 + 0.035 * ridge2 * n_mid) + forest * (0.004 + 0.01 * canopy)
-hgt = hgt * sstep(0.0, 0.6, land * shore)
-hgt = np.where(lakes > 0, np.minimum(hgt, 0.003), hgt)
-hgt = hgt * (1 - riv * 0.9)
-hgt = np.maximum(hgt, 0)
+PLATEAU = 0.13
+base = PLATEAU + inland * (0.05 * n_big ** 1.6 + 0.02 * rolling) + 0.006 * n_mid + 0.002 * n_fine
+hgt = base + mtn * MTN_K + volc + hill + gorg * (0.02 + 0.035 * ridge2 * n_mid) + forest * 0.004
+s_n = blur(land, 2.2 * S); s_w = blur(land, 10 * S)
+beach = sstep(0.56, 0.68, fbm(9, 3, 0.5)) * (1 - sstep(0.2, 0.5, mordor))
+coastp = (1 - beach) * sstep(0.5, 0.78, s_n) + beach * sstep(0.5, 1.0, s_w)
+hgt = hgt * coastp * land
+hgt = np.where(lakes > 0, np.minimum(hgt, PLATEAU * 0.55), hgt)
+hgt = np.maximum(hgt - riv * 0.035, 0)
+gzy, gzx = np.gradient(hgt * EXAG, 1 / (100 * S))
+slope = np.hypot(gzx, gzy)                       # pendiente (alto/ancho en unidades de Blender)
 
-# ------------------------------------------------------------------ colores (sRGB)
+# ------------------------------------------------------------------ colores (sRGB), paleta de videojuego
 gy_, gx_ = np.mgrid[0:H, 0:W].astype(np.float32); gx_ = (gx_ + 0.5) / S; gy_ = (gy_ + 0.5) / S
 anchors = [  # (x, y, radio, color) — tonos de cada región, mezclados suavemente
-    (330, 420, 260, (0.50, 0.58, 0.32)),   # Comarca y Lindon: verde fresco
-    (600, 300, 320, (0.58, 0.58, 0.38)),   # Eriador
-    (640, 640, 260, (0.64, 0.59, 0.40)),   # Enedwaith y Tierras Brunas
-    (960, 760, 220, (0.70, 0.66, 0.40)),   # Rohan: pastizales
-    (930, 960, 230, (0.47, 0.56, 0.32)),   # Gondor
-    (1230, 560, 300, (0.56, 0.56, 0.36)),  # Rhovanion
-    (1280, 630, 120, (0.62, 0.53, 0.38)),  # Tierras Pardas
-    (800, 40, 520, (0.66, 0.66, 0.58)),    # norte frío
-    (1500, 420, 300, (0.67, 0.60, 0.44)),  # este seco
+    (330, 420, 260, (0.32, 0.56, 0.14)),   # Comarca y Lindon: verde intenso
+    (600, 300, 320, (0.40, 0.58, 0.17)),   # Eriador
+    (640, 640, 260, (0.50, 0.58, 0.21)),   # Enedwaith y Tierras Brunas
+    (960, 760, 220, (0.64, 0.64, 0.24)),   # Rohan: pastizales dorados
+    (930, 960, 230, (0.30, 0.54, 0.15)),   # Gondor
+    (1230, 560, 300, (0.36, 0.56, 0.16)),  # Rhovanion
+    (1280, 630, 120, (0.62, 0.55, 0.28)),  # Tierras Pardas
+    (800, 40, 520, (0.58, 0.68, 0.46)),    # norte frío
+    (1500, 420, 300, (0.56, 0.56, 0.26)),  # este seco
 ]
 gxw = gx_ + (fbm(6, 4, 0.55) - 0.5) * 220; gyw = gy_ + (fbm(6, 4, 0.55) - 0.5) * 220   # bordes de región irregulares
 wsum = np.zeros((H, W), np.float32); col = np.zeros((H, W, 3), np.float32)
@@ -277,33 +287,39 @@ for ax, ay, ar, c in anchors:
     wgt = np.exp(-((gxw - ax) ** 2 + (gyw - ay) ** 2) / (ar * ar))
     wsum += wgt; col += wgt[..., None] * srgb(c)
 col /= np.maximum(wsum, 1e-6)[..., None]
-col = mix(col, col * srgb((1.08, 1.0, 0.86)), sstep(0.45, 0.75, n_dry))             # zonas más secas
-col = mix(col, col * srgb((0.86, 1.0, 0.85)), sstep(0.5, 0.2, n_dry) * 0.7)          # zonas más húmedas
-col *= (0.9 + 0.2 * n_mid)[..., None] * (0.95 + 0.1 * n_fine)[..., None]
-col = mix(col, srgb((0.42, 0.52, 0.28)), riparian * 0.5)                             # orillas verdes
-col = mix(col, srgb((0.74, 0.69, 0.52)), (1 - sstep(0.55, 0.9, shore)) * land * 0.6)  # playas
-col = mix(col, srgb((0.34, 0.29, 0.26)), np.clip(mordor * 1.1, 0, 1))                # Mordor: ceniza
-col = mix(col, srgb((0.24, 0.20, 0.19)), np.clip(gorg * sstep(0.45, 0.7, n_big) * 0.6, 0, 1))
-mrel = np.clip(mtn / 0.75, 0, 1)
-rock = mix(srgb((0.58, 0.52, 0.44)), srgb((0.46, 0.43, 0.40)), n_mid)
-rock = mix(rock, srgb((0.27, 0.24, 0.23)), np.clip(dark_k, 0, 1))
-col = mix(col, rock, sstep(0.05, 0.35, mrel))
-snow = sstep(0.62, 0.85, mrel + (n_fine - 0.5) * 0.3 + (ridge2 - 0.5) * 0.2) * np.clip(snow_k, 0, 1)
-col = mix(col, srgb((0.96, 0.96, 0.98)), snow)
-col = mix(col, srgb((0.62, 0.57, 0.42)), np.clip(hill * 5, 0, 1) * 0.4)
-fcol = mix(srgb((0.16, 0.27, 0.13)), srgb((0.30, 0.42, 0.20)), canopy)
-fcol = np.where((gx_ > 1100)[..., None] & (gy_ < 490)[..., None], fcol * srgb((0.72, 0.78, 0.75)), fcol)  # Bosque Negro
-fcol = np.where((gx_ > 970)[..., None] & (gx_ < 1065)[..., None] & (gy_ > 475)[..., None] & (gy_ < 580)[..., None],
-                mix(fcol, srgb((0.62, 0.58, 0.22)), canopy * 0.55), fcol)                             # Lothlórien: dorado
+col = mix(col, col * srgb((1.12, 1.02, 0.8)), sstep(0.5, 0.75, n_dry))              # parches secos
+col = mix(col, col * srgb((0.82, 1.0, 0.8)), sstep(0.45, 0.2, n_dry) * 0.7)          # parches húmedos
+col *= (0.88 + 0.24 * n_mid)[..., None] * (0.94 + 0.12 * n_fine)[..., None]
+meadow = fbm(12, 4, 0.5)
+col = mix(col, col * srgb((0.72, 0.84, 0.72)), sstep(0.55, 0.72, meadow))            # manchas de pasto oscuro
+col = mix(col, col * srgb((1.08, 1.06, 0.9)), sstep(0.42, 0.28, meadow) * 0.8)       # claros
+col = mix(col, srgb((0.30, 0.56, 0.16)), riparian * 0.55)                            # orillas verdes
+col = mix(col, srgb((0.30, 0.22, 0.30)), np.clip(mordor * 1.1, 0, 1))                # Mordor: ceniza violácea
+col = mix(col, srgb((0.20, 0.15, 0.19)), np.clip(gorg * sstep(0.45, 0.7, n_big) * 0.6, 0, 1))
+rock = mix(srgb((0.52, 0.45, 0.36)), srgb((0.40, 0.36, 0.33)), n_mid)               # roca de acantilados y laderas
+rock = mix(rock, srgb((0.24, 0.20, 0.23)), np.clip(mordor + dark_k, 0, 1))
+col = mix(col, rock, sstep(0.55, 1.3, slope) * land)
+mrel = np.clip(mtn * MTN_K / 0.4, 0, 1)
+col = mix(col, rock, sstep(0.15, 0.5, mrel))
+snow = sstep(0.6, 0.85, mrel + (n_fine - 0.5) * 0.3) * np.clip(snow_k, 0, 1)
+col = mix(col, srgb((0.95, 0.96, 1.0)), snow)
+sand = (1 - sstep(0.62, 0.9, s_w)) * beach * land
+col = mix(col, srgb((0.90, 0.80, 0.55)), sand)                                       # playas
+fcol = mix(srgb((0.10, 0.28, 0.10)), srgb((0.20, 0.40, 0.14)), canopy)               # suelo del bosque
 col = mix(col, fcol, forest)
-col = mix(col, srgb((0.43, 0.45, 0.30)), marsh * 0.8)
-col = mix(col, srgb((0.30, 0.42, 0.42)), pools)
+col = mix(col, srgb((0.36, 0.44, 0.22)), marsh * 0.8)
+col = mix(col, srgb((0.22, 0.48, 0.50)), pools)
 depth = np.clip(1 - near, 0, 1)
-seacol = mix(srgb((0.56, 0.71, 0.70)), srgb((0.22, 0.38, 0.48)), sstep(0.0, 0.8, depth))
-seacol = mix(seacol, srgb((0.70, 0.80, 0.76)), sstep(0.25, 0.6, shore) * sea * 0.6)    # agua baja junto a la costa
-seacol *= (0.97 + 0.06 * n_mid)[..., None]
+far = blur(land, 60 * S); shallow = blur(land, 16 * S)
+seacol = mix(srgb((0.03, 0.14, 0.34)), srgb((0.06, 0.32, 0.54)), sstep(0.0, 0.3, far))
+seacol = mix(seacol, srgb((0.16, 0.62, 0.68)), sstep(0.04, 0.32, shallow))
+seacol *= (0.95 + 0.1 * n_mid)[..., None]
+f1 = sstep(0.12, 0.4, blur(land, 3.5 * S)) * (0.5 + 0.5 * n_fine)                     # espuma contra la costa
+ring = blur(land, 8 * S)
+f2 = np.exp(-((ring - 0.09) / 0.02) ** 2) * sstep(0.4, 0.6, n_fine) * 0.7            # olas más afuera
+seacol = mix(seacol, srgb((0.92, 0.97, 0.98)), np.clip(f1 + f2, 0, 1))
 col = mix(col, seacol, sea)
-col = mix(col, srgb((0.30, 0.50, 0.60)), np.maximum(lakes, riv))
+col = mix(col, srgb((0.22, 0.66, 0.74)), np.maximum(lakes, riv))
 # Monte del Destino: cráter encendido y coladas de lava.
 cx, cy, rad, rr = doom_info
 dx = (gx_ - cx) / rad; dy = (gy_ - cy) / rad
@@ -384,12 +400,26 @@ bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25; bu
 L.new(wmul.outputs[0], bump.inputs['Height']); L.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
 me.materials.append(mat)
 
-# Árboles en 3D: conos (coníferas) y copas redondeadas, repartidos donde hay bosque.
+# Objetos 3D con color por vértice (un solo material que lee el atributo «Col»).
 def lin(c): return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c)
-tree_mats = [principled('pino', lin((0.13, 0.24, 0.12)))[0], principled('roble', lin((0.22, 0.34, 0.15)))[0],
-             principled('roble claro', lin((0.33, 0.43, 0.18)))[0], principled('mallorn', lin((0.70, 0.60, 0.22)))[0],
-             principled('bosque negro', lin((0.10, 0.17, 0.11)))[0]]
-SP = float(arg('--arboles', 4.2))               # separación entre árboles (unidades del dibujo)
+def lin_arr(a): a = np.asarray(a, np.float32); return np.where(a > 0.04045, ((a + 0.055) / 1.055) ** 2.4, a / 12.92)
+vc_mat = bpy.data.materials.new('color por vértice'); vc_mat.use_nodes = True
+vb = vc_mat.node_tree.nodes['Principled BSDF']; vb.inputs['Roughness'].default_value = 0.85; vb.inputs['Specular IOR Level'].default_value = 0.15
+at_ = vc_mat.node_tree.nodes.new('ShaderNodeAttribute'); at_.attribute_name = 'Col'
+vc_mat.node_tree.links.new(at_.outputs['Color'], vb.inputs['Base Color'])
+
+def build(name, verts, faces, colors, smooth=False):
+    m = bpy.data.meshes.new(name); m.from_pydata(verts, [], faces); m.update()
+    ca = m.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    rgba = np.ones((len(verts), 4), np.float32); rgba[:, :3] = lin_arr(colors)
+    ca.data.foreach_set('color', rgba.ravel())
+    m.materials.append(vc_mat)
+    if smooth: m.shade_smooth()
+    o = bpy.data.objects.new(name, m); sc.collection.objects.link(o)
+    return o
+
+# Árboles: pinos de tres pisos (y copas redondeadas fuera del norte), repartidos donde hay bosque.
+SP = float(arg('--arboles', 5.2))               # separación entre árboles (unidades del dibujo)
 gy0, gx0 = np.mgrid[0:MH:SP, 0:MW:SP * 0.87]
 gx0 = gx0 + (gy0 / SP % 2) * SP * 0.43
 tx = (gx0 + (rng.random(gx0.shape) - 0.5) * SP * 0.8).ravel(); ty = (gy0 + (rng.random(gy0.shape) - 0.5) * SP * 0.8).ravel()
@@ -398,40 +428,98 @@ keep = fv > 0.35 + rng.random(len(fv)) * 0.4
 tx, ty = tx[keep], ty[keep]; n_t = len(tx)
 tz = sample(zfield, tx * S, ty * S)
 mirk = (tx > 1100) & (ty < 490); lor = (tx > 970) & (tx < 1065) & (ty > 475) & (ty < 580)
-conif = mirk | (rng.random(n_t) < np.clip((300 - ty) / 400 + 0.15, 0.1, 0.8))
-size = 0.75 + rng.random(n_t) * 0.55
-def cone(k=6):
-    a = np.linspace(0, 2 * np.pi, k, endpoint=False)
-    v = [(0, 0, 0.012)] + [(math.cos(t) * 0.9, math.sin(t) * 0.9, 0.35) for t in a] + [(0, 0, 2.6)]
-    f = [(0, i % k + 1, (i + 1) % k + 1) for i in range(k)] + [(k + 1, (i + 1) % k + 1, i % k + 1) for i in range(k)] + [tuple(range(k, 0, -1))]
-    return np.array(v), f
-def blob(k=6):
+conif = mirk | (rng.random(n_t) < np.clip((420 - ty) / 500 + 0.35, 0.3, 0.9))
+conif &= ~lor
+size = 0.75 + rng.random(n_t) * 0.6
+def pine(k=7):
+    v, f, t = [], [], []
+    for tier, (z0, z1, r) in enumerate(((0.25, 1.55, 1.0), (0.95, 2.25, 0.78), (1.65, 2.95, 0.55))):
+        b = len(v); a0 = tier * 0.4
+        v += [(math.cos(a0 + 2 * math.pi * i / k) * r, math.sin(a0 + 2 * math.pi * i / k) * r, z0) for i in range(k)] + [(0, 0, z1)]
+        t += [tier / 2 * 0.6] * k + [tier / 2 * 0.6 + 0.4]
+        f += [(b + i, b + (i + 1) % k, b + k) for i in range(k)] + [tuple(b + i for i in range(k - 1, -1, -1))]
+    b = len(v); v += [(0.12, 0, 0), (-0.06, 0.1, 0), (-0.06, -0.1, 0), (0, 0, 0.4)]; t += [-1, -1, -1, -1]
+    f += [(b, b + 1, b + 3), (b + 1, b + 2, b + 3), (b + 2, b, b + 3)]
+    return np.array(v), f, np.array(t)
+def blob(k=7):
     a = np.linspace(0, 2 * np.pi, k, endpoint=False); rows = [(0.55, 0.75), (1.05, 1.0), (1.6, 0.8)]
-    v = [(0, 0, 0.3)]
-    for z_, r_ in rows: v += [(math.cos(t + z_) * r_, math.sin(t + z_) * r_, z_) for t in a]
-    v += [(0, 0, 2.0)]
+    v = [(0, 0, 0.3)]; t = [0.0]
+    for z_, r_ in rows: v += [(math.cos(q + z_) * r_, math.sin(q + z_) * r_, z_) for q in a]; t += [z_ / 2] * k
+    v += [(0, 0, 2.0)]; t += [1.0]
     f = [(0, 1 + (i + 1) % k, 1 + i) for i in range(k)]
     for r in range(len(rows) - 1):
         for i in range(k): f.append((1 + r * k + i, 1 + r * k + (i + 1) % k, 1 + (r + 1) * k + (i + 1) % k, 1 + (r + 1) * k + i))
     top = len(v) - 1; f += [(1 + (len(rows) - 1) * k + i, 1 + (len(rows) - 1) * k + (i + 1) % k, top) for i in range(k)]
-    return np.array(v), f
-verts, faces, mats = [], [], []; off = 0
-R_T = 0.017                                     # radio de un árbol (unidades de Blender)
-for kind, sel in (('cone', conif), ('blob', ~conif)):
-    tv, tf = cone() if kind == 'cone' else blob()
-    idx = np.nonzero(sel)[0]
-    for i in idx:
-        s_ = size[i] * (1.3 if lor[i] else 1.0)
-        p = tv * np.array([R_T * s_, R_T * s_, R_T * s_ * (1.05 if kind == 'cone' else 0.85)])
-        p = p + np.array([tx[i] / 100 - WX / 2, WY / 2 - ty[i] / 100, tz[i]])
+    return np.array(v), f, np.array(t)
+R_T = 0.03                                     # radio de un árbol (unidades de Blender)
+verts, faces, cols = [], [], []; off = 0
+for kind, sel in (('pine', conif), ('blob', ~conif)):
+    tv, tf, tt = pine() if kind == 'pine' else blob()
+    for i in np.nonzero(sel)[0]:
+        s_ = size[i] * (1.25 if lor[i] else 1.0)
+        p = tv * np.array([R_T * s_, R_T * s_, R_T * s_ * (1.15 if kind == 'pine' else 0.9)]) + np.array([tx[i] / 100 - WX / 2, WY / 2 - ty[i] / 100, tz[i]])
         verts.append(p); faces.extend([tuple(j + off for j in f_) for f_ in tf]); off += len(tv)
-        m_ = 4 if mirk[i] else 3 if lor[i] else 0 if kind == 'cone' else (1 if rng.random() < 0.6 else 2)
-        mats.extend([m_] * len(tf))
-tm = bpy.data.meshes.new('arboles'); tm.from_pydata(np.concatenate(verts).tolist(), [], faces); tm.update()
-for m_ in tree_mats: tm.materials.append(m_)
-tm.polygons.foreach_set('material_index', np.array(mats, np.int32))
-sc.collection.objects.link(bpy.data.objects.new('arboles', tm))
+        if mirk[i]: lo_, hi_ = (0.05, 0.16, 0.10), (0.14, 0.32, 0.18)
+        elif lor[i]: lo_, hi_ = (0.62, 0.46, 0.10), (0.98, 0.82, 0.30)
+        elif kind == 'pine': lo_, hi_ = (0.06, 0.22, 0.09), (0.22, 0.46, 0.16)
+        else: lo_, hi_ = (0.14, 0.32, 0.08), (0.40, 0.62, 0.18)
+        jit = 0.85 + rng.random() * 0.3
+        c = (np.array(lo_)[None] + (np.array(hi_) - np.array(lo_))[None] * np.clip(tt, 0, 1)[:, None]) * jit
+        c[tt < 0] = (0.30, 0.20, 0.12)            # tronco
+        cols.append(c)
+build('arboles', np.concatenate(verts).tolist(), faces, np.concatenate(cols))
 log(f'{n_t} árboles')
+
+# Picos: montañas facetadas (estilo low-poly) a lo largo de cada cordillera, con nieve en las cumbres.
+def peak(h, r, k, rnd):
+    rings = [(0.0, 1.0), (0.3, 0.76), (0.56, 0.5), (0.8, 0.26)]
+    v, t = [], []
+    for z_, rr_ in rings:
+        a0 = rnd.random() * 6.28
+        for i in range(k):
+            a = a0 + 2 * math.pi * i / k + (rnd.random() - 0.5) * 0.5
+            rj = rr_ * (0.75 + rnd.random() * 0.5)
+            v.append((math.cos(a) * rj * r, math.sin(a) * rj * r, z_ * h * (0.9 + rnd.random() * 0.2))); t.append(z_)
+    v.append(((rnd.random() - 0.5) * r * 0.25, (rnd.random() - 0.5) * r * 0.25, h)); t.append(1.0)
+    f = []
+    for ri in range(len(rings) - 1):
+        for i in range(k): f.append((ri * k + i, ri * k + (i + 1) % k, (ri + 1) * k + (i + 1) % k, (ri + 1) * k + i))
+    top = len(v) - 1; lr = (len(rings) - 1) * k
+    f += [(lr + i, lr + (i + 1) % k, top) for i in range(k)]
+    return np.array(v), f, np.array(t)
+PK_EX = float(arg('--picos', 1.0))
+pv, pf, pc = [], [], []; off = 0; prng = np.random.default_rng(7)
+def add_peak(x, y, h, r, snowy, dark):
+    global off
+    v, f, t = peak(h, r, int(prng.integers(6, 9)), prng)
+    z0 = float(sample(zfield, np.array([x * S]), np.array([y * S]))[0]) - 0.02
+    v = v + np.array([x / 100 - WX / 2, WY / 2 - y / 100, z0])
+    pv.append(v); pf.extend([tuple(j + off for j in f_) for f_ in f]); off += len(v)
+    if dark: lo_, hi_ = (0.12, 0.10, 0.12), (0.30, 0.24, 0.27)
+    else: lo_, hi_ = (0.20, 0.21, 0.27), (0.38, 0.39, 0.46)
+    c = np.array(lo_)[None] + (np.array(hi_) - np.array(lo_))[None] * t[:, None]
+    c *= (0.85 + prng.random(len(t)) * 0.3)[:, None]
+    if snowy: c[t > 0.75] = (0.94, 0.95, 1.0) * (0.95 + prng.random((int((t > 0.75).sum()), 1)) * 0.05)
+    pc.append(c)
+DARK = ('Ered Lithui', 'Ephel Dúath', 'sur de Mordor')
+for rd in RANGE_DATA:
+    p, radii, heights = rd['p'], rd['radii'], rd['heights']
+    step = max(1, int(np.median(radii) * 1.25 / 2.0))   # puntos remuestreados cada 2 unidades
+    rows = 2 if rd['rows'] > 1 else 1
+    for row in range(rows):
+        for i in range(row * step // 2, len(p), step):
+            hh = heights[i] * EXAG * 1.3 * PK_EX * (0.55 + prng.random() * 0.75)
+            if hh < 0.03: continue
+            off_n = (row - (rows - 1) / 2) * rd['spread'] * 1.6 + (prng.random() - 0.5) * 6
+            j = min(len(p) - 2, i); d = p[j + 1] - p[j]; d = d / max(1e-6, np.hypot(*d)); nx_, ny_ = -d[1], d[0]
+            x, y = p[i][0] + nx_ * off_n, p[i][1] + ny_ * off_n
+            snowy = rd['snow'] > 0 and hh > 0.14 and prng.random() < 0.55 + rd['snow']
+            add_peak(x, y, hh, hh * (0.36 + prng.random() * 0.14) + 0.03, snowy, rd['name'] in DARK)
+for pk in G['PEAKS']:
+    if pk['name'] != 'Monte del Destino': add_peak(pk['x'], pk['y'] - pk['h'] * 0.3, 0.6 * PK_EX, 0.32, True, False)
+build('picos', np.concatenate(pv).tolist(), pf, np.concatenate(pc))
+log(f'{len(pv)} picos, {sum(1 for c in pc if (c > 0.85).all(axis=1).any())} con nieve')
+
 
 # Canto del bloque (cara sur): capas de tierra bajo la costa y agua bajo el mar.
 SLAB = float(arg('--canto', 0.7))
@@ -479,7 +567,7 @@ piso = bpy.data.objects.new('piso', pm); sc.collection.objects.link(piso); piso.
 # Cámara ortográfica inclinada (vista de maqueta) y proyección para el SVG.
 TILT = math.radians(float(arg('--inclinacion', 40)))
 C_, S_ = math.cos(TILT), math.sin(TILT)
-zmax = float(zfield.max()) + R_T * 3
+zmax = max(float(zfield.max()) + R_T * 3.5, float(np.concatenate(pv)[:, 2].max()))
 top_v = WY / 2 * C_ + zmax * S_ + 0.1
 bot_v = -WY / 2 * C_ - SLAB * S_ - 0.3
 cv = (top_v + bot_v) / 2
@@ -506,10 +594,10 @@ if RJS:
                  "  if (typeof module !== 'undefined' && module.exports) module.exports = P;\n})(typeof window !== 'undefined' ? window : globalThis);\n")
     log(f'proyección → {RJS}')
 
-sun_d = bpy.data.lights.new('sol', 'SUN'); sun_d.energy = 3.8; sun_d.angle = math.radians(4)
+sun_d = bpy.data.lights.new('sol', 'SUN'); sun_d.energy = float(arg('--sol', 3.0)); sun_d.angle = math.radians(4)
 sun = bpy.data.objects.new('sol', sun_d); sun.rotation_euler = (math.radians(50), 0, math.radians(225)); sc.collection.objects.link(sun)
 world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
-bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.62, 0.68, 0.78, 1); bg.inputs['Strength'].default_value = 0.6
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.62, 0.68, 0.78, 1); bg.inputs['Strength'].default_value = 0.5
 
 sc.render.engine = 'CYCLES'
 try:

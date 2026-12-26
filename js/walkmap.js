@@ -240,7 +240,7 @@
   /** Rótulos de las paradas: posición y alineación relativas al punto. */
   WM.STOP_LABELS = {
     hobbiton: [0, 30, 'middle'], bree: [0, 30, 'middle'], amonsul: [0, -26, 'middle'], rivendell: [16, 10, 'start'], caradhras: [24, 4, 'start'],
-    moria: [-14, 10, 'end'], lorien: [58, -2, 'start'], edoras: [-14, -6, 'end'], minastirith: [-12, -18, 'end'], cirithungol: [-12, 40, 'end'], doom: [0, 42, 'middle'],
+    moria: [-14, -8, 'end'], lorien: [58, -2, 'start'], edoras: [-14, -6, 'end'], minastirith: [-12, -18, 'end'], cirithungol: [-12, 40, 'end'], doom: [0, 42, 'middle'],
     trolls: [-6, -24, 'end'], highpass: [-16, -4, 'end'], carrock: [4, -20, 'middle'], beorn: [6, 30, 'middle'], elfpath: [0, -16, 'middle'],
     laketown: [-16, 10, 'end'], erebor: [-26, 0, 'end'], buckland: [12, -6, 'start'], bombadil: [-10, 32, 'end'],
     barrows: [12, 6, 'start'], tharbad: [14, 6, 'start'], helm: [-8, 26, 'end'], isengard: [-12, 4, 'end'], fangorn: [10, -12, 'start'], rauros: [-12, 2, 'end'], cienagas: [0, -14, 'middle'],

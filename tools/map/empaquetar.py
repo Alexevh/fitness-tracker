@@ -19,16 +19,18 @@ src_im = Image.open(src)
 alpha = src_im.getchannel('A') if 'A' in src_im.getbands() else None   # el render inclinado trae fondo transparente
 im = src_im.convert('RGB')
 w, h = im.size
-# Tono: un poco menos saturado y apenas cálido, para que combine con los rótulos de carta antigua.
-im = ImageEnhance.Color(im).enhance(0.9)
-warm = Image.new('RGB', im.size, (255, 244, 222))
-im = ImageChops.multiply(im, warm)
+# Mapa plano: un poco menos saturado y apenas cálido, para que combine con los rótulos de carta antigua.
 if alpha is None:
+    im = ImageEnhance.Color(im).enhance(0.9)
+    im = ImageChops.multiply(im, Image.new('RGB', im.size, (255, 244, 222)))
     # Viñeta suave en los bordes (solo en el mapa plano; el inclinado ya tiene bordes propios).
     g = Image.radial_gradient('L').resize((w, h), Image.BICUBIC)          # 0 en el centro, 255 en las esquinas
     g = g.point(lambda v: 255 - int(max(0, v - 150) * 0.55))
     im = ImageChops.multiply(im, Image.merge('RGB', (g, g, g)))
 else:
+    # Maqueta inclinada, estilo videojuego: colores un poco más vivos y algo de contraste.
+    im = ImageEnhance.Color(im).enhance(1.12)
+    im = ImageEnhance.Contrast(im).enhance(1.06)
     im.putalpha(alpha)
 if ancho and ancho != w:
     im = im.resize((ancho, round(h * ancho / w)), Image.LANCZOS)
