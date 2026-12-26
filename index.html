@@ -26,6 +26,7 @@
     <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
+    <symbol id="i-fist" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V7.5a1.5 1.5 0 0 1 3 0V11M10 10V6.5a1.5 1.5 0 0 1 3 0V10M13 10V7a1.5 1.5 0 0 1 3 0v4M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a2 2 0 0 1 2-2h3"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></symbol>
   </defs>
 </svg>
@@ -42,6 +43,7 @@
       <a href="#actividad" data-route="actividad"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span>Actividad</span></a>
       <a href="#ayuno" data-route="ayuno"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Ayuno</span></a>
       <a href="#viaje" data-route="viaje"><svg aria-hidden="true"><use href="#i-map"/></svg><span>Viaje</span></a>
+      <a href="#personaje" data-route="personaje"><svg aria-hidden="true"><use href="#i-fist"/></svg><span>Personaje</span></a>
       <a href="#recompensas" data-route="recompensas"><svg aria-hidden="true"><use href="#i-trophy"/></svg><span>Recompensas</span></a>
       <a href="#objetivos" data-route="objetivos"><svg aria-hidden="true"><use href="#i-target"/></svg><span>Objetivos</span></a>
     </nav>
@@ -456,6 +458,77 @@
   </div>
 </section>
 
+<!-- ============================== PERSONAJE (RPG) ============================== -->
+<section class="view" id="view-personaje" data-view="personaje" aria-labelledby="h-personaje" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-personaje" tabindex="-1">Personaje</h1>
+      <p>Tu karateka evoluciona con tus registros reales: el peso define la constitución, las pesas y las series al fallo la fuerza, y el karate y tus exámenes el dominio marcial.</p></div>
+      <div class="seg" role="group" aria-label="Apartado del personaje" id="rpg-tabs">
+        <button type="button" data-rpgtab="ficha">Ficha</button><button type="button" data-rpgtab="historia">Historia</button><button type="button" data-rpgtab="cinturones">Cinturones</button><button type="button" data-rpgtab="config">Configuración</button>
+      </div>
+    </div>
+
+    <div data-rpgpane="ficha" id="rpg-ficha"></div>
+
+    <div data-rpgpane="historia" hidden>
+      <section class="card" aria-labelledby="h-rpg-cmp">
+        <div class="card-head"><h2 id="h-rpg-cmp">Antes y ahora</h2>
+          <div class="rpg-cmp-pick"><label><span class="lab">Desde</span> <select id="rpg-cmp-a"></select></label> <label><span class="lab">Hasta</span> <select id="rpg-cmp-b"></select></label></div>
+        </div>
+        <div id="rpg-cmp" class="rpg-cmp"></div>
+      </section>
+      <section class="card block" aria-labelledby="h-rpg-ach">
+        <div class="card-head"><h2 id="h-rpg-ach">Logros</h2><span class="muted small">Se conservan para siempre, aunque cambies la configuración.</span></div>
+        <ol class="rpg-ach" id="rpg-ach"></ol>
+      </section>
+    </div>
+
+    <div data-rpgpane="cinturones" hidden>
+      <div class="split">
+        <form id="rpg-exam-form" class="card form" novalidate aria-labelledby="h-rpg-exam">
+          <div class="form-head"><h2 id="h-rpg-exam">Registrar examen aprobado</h2></div>
+          <p class="hint">El cinturón cambia solo cuando registrás un examen aprobado. Las horas de karate no lo cambian.</p>
+          <p class="form-err" id="rpg-exam-form-err" role="alert" hidden></p>
+          <div class="field"><label for="rpg-exam-date">Fecha del examen</label>
+            <div class="date-field"><input id="rpg-exam-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+            <p class="err" id="rpg-exam-date-err"></p></div>
+          <div class="field"><label for="rpg-exam-belt">Cinturón obtenido</label><select id="rpg-exam-belt" name="belt"></select><p class="err" id="rpg-exam-belt-err"></p></div>
+          <div class="field"><label for="rpg-exam-notes">Notas <span class="unit">opcional</span></label><textarea id="rpg-exam-notes" name="notes" rows="2" maxlength="500"></textarea></div>
+          <div class="form-actions"><button class="btn primary" type="submit">Registrar examen</button></div>
+        </form>
+        <section class="card" aria-labelledby="h-rpg-belts">
+          <div class="card-head"><h2 id="h-rpg-belts">Graduaciones</h2><span class="muted small" id="rpg-belt-now"></span></div>
+          <ol class="rpg-belts" id="rpg-belts"></ol>
+        </section>
+      </div>
+    </div>
+
+    <div data-rpgpane="config" hidden>
+      <section class="card" aria-labelledby="h-rpg-char">
+        <div class="card-head"><h2 id="h-rpg-char">Tu personaje</h2></div>
+        <div class="rpg-pick" id="rpg-pick" role="radiogroup" aria-label="Personaje"></div>
+        <div class="field rpg-name"><label for="rpg-name">Nombre <span class="unit">opcional</span></label><input id="rpg-name" type="text" maxlength="40" autocomplete="off" placeholder="Tu nombre de karateka"></div>
+      </section>
+      <form id="rpg-cfg-form" class="card form block" novalidate aria-labelledby="h-rpg-cfg">
+        <div class="form-head"><h2 id="h-rpg-cfg">Metas, hitos y puntos</h2></div>
+        <p class="hint">Cambiar estos valores no borra los logros ya obtenidos. Los hitos son números separados por espacios.</p>
+        <p class="form-err" id="rpg-cfg-form-err" role="alert" hidden></p>
+        <div id="rpg-cfg-fields"></div>
+        <div class="form-actions"><button class="btn primary" type="submit">Guardar configuración</button><button class="btn" type="button" id="rpg-cfg-reset">Volver a los valores sugeridos</button></div>
+      </form>
+      <form id="rpg-beltsys-form" class="card form block" novalidate aria-labelledby="h-rpg-beltsys">
+        <div class="form-head"><h2 id="h-rpg-beltsys">Sistema de cinturones</h2></div>
+        <p class="hint">En orden, del primero al último. La barra es opcional (por ejemplo, azul con barra amarilla). No se puede quitar un cinturón que tenga un examen registrado.</p>
+        <p class="form-err" id="rpg-beltsys-form-err" role="alert" hidden></p>
+        <div class="field"><label for="rpg-start-belt">Cinturón con el que empezaste</label><select id="rpg-start-belt"></select></div>
+        <div id="rpg-beltsys-rows" class="rpg-bs-rows"></div>
+        <div class="form-actions"><button class="btn" type="button" id="rpg-bs-add">Agregar cinturón</button><button class="btn primary" type="submit">Guardar cinturones</button><button class="btn" type="button" id="rpg-bs-reset">Volver al sistema Kyokushin</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+
 <!-- ============================== OBJETIVOS ============================== -->
 <section class="view" id="view-objetivos" data-view="objetivos" aria-labelledby="h-objetivos" hidden>
   <div class="wrap">
@@ -543,9 +616,11 @@
 <script src="js/rewards.js"></script>
 <script src="js/walk.js"></script>
 <script src="js/walkmap.js"></script>
+<script src="js/rpg.js"></script>
 <script src="js/store.js"></script>
 <script src="js/analytics.js"></script>
 <script src="js/charts.js"></script>
+<script src="js/rpgview.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

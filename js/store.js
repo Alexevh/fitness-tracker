@@ -5,6 +5,7 @@
   const U = root.U;
   const R = root.R || (typeof require !== 'undefined' ? require('./rewards.js') : null);
   const W = root.W || (typeof require !== 'undefined' ? require('./walk.js') : null);
+  const RPG = root.RPG || (typeof require !== 'undefined' ? require('./rpg.js') : null);
   const KEY = 'avance.data.v1';
 
   const FIELDS = {
@@ -44,6 +45,8 @@
     milestones: [],   // niveles desbloqueados: { level, name, threshold, weight, date }
     // Viaje mensual: meta actual, factor pasos→km, meta y factor usados en meses anteriores y meses ya celebrados.
     walk: { ...W.DEFAULT, history: {}, celebrated: [] },
+    // RPG: solo lo que no existe en otros registros (config, cinturones, exámenes, apariencia, logros permanentes).
+    rpg: RPG.empty(),
     updatedAt: null,
   });
 
@@ -424,6 +427,47 @@
     return r;
   }
 
+  // ---------- RPG ----------
+  /** Examen aprobado: única forma de cambiar de cinturón (acción explícita del usuario). */
+  function saveExam(value, id) {
+    const list = state.rpg.exams;
+    let item;
+    if (id) { item = list.find(e => e.id === id); if (!item) throw new Error('El examen ya no existe.'); Object.assign(item, value); }
+    else { item = { id: U.uid(), ...value }; list.push(item); }
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    commit(); return item;
+  }
+  function removeExam(id) {
+    const i = state.rpg.exams.findIndex(e => e.id === id);
+    if (i < 0) return null;
+    const [item] = state.rpg.exams.splice(i, 1);
+    // Borrar un examen corrige un registro equivocado: se quita también el logro de ese cinturón.
+    state.rpg.achievements = state.rpg.achievements.filter(a => a.id !== `cinturon-${item.belt}`);
+    commit(); return item;
+  }
+  function restoreExam(item) {
+    if (state.rpg.exams.some(e => e.belt === item.belt)) return false;
+    state.rpg.exams.push(item); state.rpg.exams.sort((a, b) => a.date.localeCompare(b.date)); commit(); return true;
+  }
+  /** Cambia el sistema de cinturones. No se puede quitar un cinturón que tenga un examen registrado. */
+  function setBelts(list, startBelt) {
+    const r = RPG.validateBelts(list);
+    if (!r.ok) return r;
+    const ids = new Set(r.value.map(b => b.id));
+    const orphan = state.rpg.exams.find(e => !ids.has(e.belt));
+    if (orphan) return { ok: false, errors: [`No se puede quitar un cinturón con examen registrado (${U.fmtDate(orphan.date)}).`] };
+    state.rpg.belts = r.value;
+    state.rpg.startBelt = ids.has(startBelt) ? startBelt : (ids.has(state.rpg.startBelt) ? state.rpg.startBelt : r.value[0].id);
+    commit(); return r;
+  }
+  /** Cambiar la configuración no borra logros: ya obtenidos quedan guardados. */
+  function setRpgConfig(raw) {
+    const r = RPG.validateConfig(raw);
+    if (r.ok) { state.rpg.config = r.value; commit(); }
+    return r;
+  }
+  function setCharacter(obj) { state.rpg.character = RPG.sanitize({ character: { ...state.rpg.character, ...obj } }).character; commit(); }
+
   // ---------- Persistencia ----------
   const sortList = a => a.sort((x, y) => x.date.localeCompare(y.date));
   function sanitizeState(obj) {
@@ -450,6 +494,7 @@
     }
     Object.assign(s, sanitizeRewards(obj));
     s.walk = sanitizeWalk(obj.walk);
+    s.rpg = RPG.sanitize(obj.rpg);
     s.updatedAt = obj.updatedAt || null;
     return s;
   }
@@ -459,7 +504,8 @@
     try {
       const raw = root.localStorage.getItem(KEY);
       if (raw) state = sanitizeState(JSON.parse(raw));
-      if (R.syncMilestones(state)) persist();
+      const a = R.syncMilestones(state), b = RPG.syncAchievements(state);
+      if (a || b) persist();
     } catch (e) { available = false; console.warn('No se pudo leer el almacenamiento local', e); }
   }
   function persist() {
@@ -469,7 +515,7 @@
     catch (e) { available = false; console.warn('No se pudo guardar', e); return false; }
   }
   const emit = () => subs.forEach(f => { try { f(state); } catch (e) { console.error(e); } });
-  const commit = () => { R.syncMilestones(state); const ok = persist(); emit(); return ok; };
+  const commit = () => { R.syncMilestones(state); RPG.syncAchievements(state); const ok = persist(); emit(); return ok; };
 
   // ---------- CRUD ----------
   function save(kind, value, id) {
@@ -541,7 +587,7 @@
       profile: state.profile, goals: state.goals,
       measurements: state.measurements, activities: state.activities, fasts: state.fasts,
       rewards: state.rewards, ledger: state.ledger, evaluations: state.evaluations, levels: state.levels, milestones: state.milestones,
-      walk: state.walk,
+      walk: state.walk, rpg: state.rpg,
     }, null, 2);
   }
   const csvCell = v => {
@@ -687,6 +733,18 @@
       }
       summary.rewards = true;
     }
+    if (isJSON && data.rpg) {
+      const inc = RPG.sanitize(data.rpg);
+      if (mode === 'replace') state.rpg = inc;
+      else {
+        // Combinar: los logros se unen (nunca se pierden); config, cinturones y exámenes solo si los actuales están sin tocar.
+        const cur = state.rpg, def = RPG.empty();
+        const pristine = JSON.stringify({ c: cur.config, b: cur.belts, e: cur.exams }) === JSON.stringify({ c: def.config, b: def.belts, e: [] });
+        if (pristine) { cur.config = inc.config; cur.belts = inc.belts; cur.startBelt = inc.startBelt; cur.exams = inc.exams; cur.character = inc.character; }
+        cur.achievements = uniqBy([...cur.achievements, ...inc.achievements], x => x.id).sort((a, b) => a.date.localeCompare(b.date));
+      }
+      summary.rpg = true;
+    }
     if (isJSON && data.walk && (mode === 'replace' || JSON.stringify(state.walk) === JSON.stringify(empty().walk))) state.walk = sanitizeWalk(data.walk);
     commit();
     summary.snapshot = snapshot;
@@ -745,6 +803,8 @@
     if (firstVac) firstVac.notes = 'Vuelta de vacaciones';
     const exam = as.find(a => a.karateHours === 2 && U.diffDays(start, a.date) > 90);
     if (exam) exam.notes = 'Examen de cinturón';
+    const rpg = RPG.empty();
+    if (exam) rpg.exams.push({ id: U.uid(), date: exam.date, belt: 'naranja', notes: 'Ejemplo' });
     if (fs.length) fs[0].notes = 'Primer ayuno 16:8';
     // Un ayuno en curso que empezó hace 13 h 20 min, para ver el cronómetro.
     const nowD = new Date(), began = new Date(nowD.getTime() - (13 * 60 + 20) * 60e3);
@@ -754,7 +814,7 @@
     state = {
       ...empty(),
       profile: { startWeight: ms[0].weight, startDate: start, targetWeight: 83, targetDate: U.addDays(today, 84), height: 178 },
-      measurements: ms, activities: as, fasts: fs,
+      measurements: ms, activities: as, fasts: fs, rpg,
     };
     // Viaje: meta de 220 km este mes (en curso) y 180 km el mes anterior (completo).
     const prevYM = W.ym(U.addDays(`${W.ym(today)}-01`, -1));
@@ -784,6 +844,7 @@
     validateWalk, setWalk, markCelebrated, setDaySteps,
     validateReward, saveReward, removeReward, restoreReward, addExampleRewards, redeem, undoRedeem,
     closeWeek, reopenWeek, validateLevels, setLevels,
+    saveExam, removeExam, restoreExam, setBelts, setRpgConfig, setCharacter,
   };
   root.Store = Store;
   if (typeof module !== 'undefined') module.exports = Store;

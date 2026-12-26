@@ -15,7 +15,7 @@
   try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) { /* sin preferencias */ }
   const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false, rAll: false, rWeek: null, vMonth: null, vStop: null })); } catch (e) { /* ignorar */ } };
 
-  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', viaje: 'Viaje', recompensas: 'Recompensas', objetivos: 'Objetivos' };
+  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', viaje: 'Viaje', personaje: 'Personaje', recompensas: 'Recompensas', objetivos: 'Objetivos' };
   const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182 };
   const rangeFrom = k => RANGE_DAYS[k] ? U.addDays(U.todayISO(), -RANGE_DAYS[k]) : null;
   const BODY = [
@@ -57,6 +57,8 @@
   const confirmDlg = (title, body, okLabel, danger) => ask({ title, body: `<p>${body}</p>`,
     buttons: [{ label: 'Cancelar', value: 'cancel' }, { label: okLabel, value: 'ok', kind: danger ? 'danger-solid' : 'primary' }] })
     .then(v => v === 'ok');
+  // El módulo del personaje (js/rpgview.js) usa los mismos avisos y diálogos.
+  window.AppUI = { toast, ask, confirmDlg, showErrors: (...a) => showErrors(...a) };
 
   function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type }));
@@ -212,6 +214,7 @@
     else if (r === 'actividad') renderActivity();
     else if (r === 'ayuno') renderFasting();
     else if (r === 'viaje') renderViaje();
+    else if (r === 'personaje') window.RPGView.render();
     else if (r === 'recompensas') renderRewards();
     else if (r === 'objetivos') renderGoals();
   }
@@ -1779,6 +1782,7 @@
     setupGoals();
     setupLevels();
     setupViaje();
+    window.RPGView.setup();
     bindEvents();
     Store.subscribe(() => { render(); setTitle(); });
     fillGoalsForm(true);

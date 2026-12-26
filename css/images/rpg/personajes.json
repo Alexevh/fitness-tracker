@@ -1,0 +1,22 @@
+[
+ {
+  "id": "hombre",
+  "nombre": "Hombre",
+  "defecto": true
+ },
+ {
+  "id": "hombre-barba",
+  "nombre": "Hombre con barba",
+  "defecto": false
+ },
+ {
+  "id": "mujer",
+  "nombre": "Mujer",
+  "defecto": false
+ },
+ {
+  "id": "mujer-2",
+  "nombre": "Mujer 2",
+  "defecto": false
+ }
+]

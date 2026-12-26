@@ -1,0 +1,413 @@
+{
+ "defaults": {
+  "samples": 64,
+  "size": [
+   560,
+   880
+  ],
+  "lens": 80,
+  "style": "toon",
+  "exposure": 0,
+  "flat": 0.6,
+  "flat_eyes": 0,
+  "rim_strength": 0.25,
+  "fat": 0.3,
+  "muscle": 0.8,
+  "assets": {
+   "skin": "middleage_caucasian_male.mhmat",
+   "hair": "short02.mhclo",
+   "eyebrows": "eyebrow001.mhclo",
+   "clothes": []
+  },
+  "gi": {
+   "belt": [
+    0.02,
+    0.02,
+    0.02
+   ]
+  }
+ },
+ "renders": [
+  {
+   "name": "pose_yoi",
+   "pose": "yoi"
+  },
+  {
+   "name": "pose_kamae",
+   "pose": "kamae"
+  },
+  {
+   "name": "pose_kiba",
+   "pose": "kiba"
+  },
+  {
+   "name": "belt_00_blanco",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.85,
+     0.85,
+     0.82
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_01_naranja",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.95,
+     0.4,
+     0.03
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_02_azul",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.05,
+     0.22,
+     0.75
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_03_azul-amarilla",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.05,
+     0.22,
+     0.75
+    ],
+    "stripe": [
+     0.95,
+     0.78,
+     0.05
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_04_amarillo",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.95,
+     0.78,
+     0.05
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_05_amarillo-verde",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.95,
+     0.78,
+     0.05
+    ],
+    "stripe": [
+     0.05,
+     0.45,
+     0.12
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_06_verde",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.05,
+     0.45,
+     0.12
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_07_verde-marron",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.05,
+     0.45,
+     0.12
+    ],
+    "stripe": [
+     0.35,
+     0.18,
+     0.06
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_08_marron",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.35,
+     0.18,
+     0.06
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_09_marron-negro",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.35,
+     0.18,
+     0.06
+    ],
+    "stripe": [
+     0.02,
+     0.02,
+     0.02
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "belt_10_negro",
+   "pose": "yoi",
+   "camera": "waist",
+   "size": [
+    420,
+    420
+   ],
+   "lens": 85,
+   "gi": {
+    "belt": [
+     0.02,
+     0.02,
+     0.02
+    ]
+   },
+   "samples": 32
+  },
+  {
+   "name": "face_m_neutral",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "neutral"
+  },
+  {
+   "name": "face_m_focus",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "focus"
+  },
+  {
+   "name": "face_m_kiai",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "kiai"
+  },
+  {
+   "name": "face_f_focus",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "focus",
+   "phenotype": {
+    "gender": 0.0,
+    "age_years": 34
+   },
+   "assets": {
+    "skin": "middleage_caucasian_female.mhmat",
+    "hair": "ponytail01.mhclo",
+    "eyebrows": "eyebrow010.mhclo"
+   }
+  },
+  {
+   "name": "face_a_focus",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "focus",
+   "phenotype": {
+    "race": {
+     "african": 1.0,
+     "asian": 0,
+     "caucasian": 0
+    }
+   },
+   "assets": {
+    "skin": "middleage_african_male.mhmat",
+    "hair": "short04.mhclo",
+    "clothes": [
+     "wdg_scruffy_beard.mhclo"
+    ]
+   }
+  },
+  {
+   "name": "face_s_focus",
+   "pose": "yoi",
+   "camera": "face",
+   "size": [
+    420,
+    500
+   ],
+   "lens": 85,
+   "face": "focus",
+   "phenotype": {
+    "gender": 0.0,
+    "age_years": 42,
+    "race": {
+     "asian": 1.0,
+     "african": 0,
+     "caucasian": 0
+    }
+   },
+   "assets": {
+    "skin": "middleage_asian_female.mhmat",
+    "hair": "bob02.mhclo",
+    "eyebrows": "eyebrow009.mhclo"
+   }
+  },
+  {
+   "name": "evo_1",
+   "pose": "kamae",
+   "fat": 1.0,
+   "muscle": 0.0,
+   "gi": null,
+   "assets": {
+    "clothes": [
+     "cortu_jeans_shorts.mhclo"
+    ]
+   }
+  },
+  {
+   "name": "evo_2",
+   "pose": "kamae",
+   "fat": 0.7,
+   "muscle": 0.35,
+   "gi": null,
+   "assets": {
+    "clothes": [
+     "cortu_jeans_shorts.mhclo"
+    ]
+   }
+  },
+  {
+   "name": "evo_3",
+   "pose": "kamae",
+   "fat": 0.4,
+   "muscle": 0.65,
+   "gi": null,
+   "assets": {
+    "clothes": [
+     "cortu_jeans_shorts.mhclo"
+    ]
+   }
+  },
+  {
+   "name": "evo_4",
+   "pose": "kamae",
+   "fat": 0.15,
+   "muscle": 1.0,
+   "gi": null,
+   "assets": {
+    "clothes": [
+     "cortu_jeans_shorts.mhclo"
+    ]
+   }
+  }
+ ]
+}

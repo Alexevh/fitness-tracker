@@ -506,3 +506,71 @@ dialog::backdrop { background: rgb(10 10 12 / .5) }
 .maxsets .ms h3 { margin: 0 0 4px; font-size: .95rem }
 .maxsets .ms .big { font-size: 1.6rem; font-weight: 700; line-height: 1.1 }
 .maxsets .ms p { margin: 2px 0 0 }
+
+/* ---------------------------------------------------------------- Personaje (RPG) */
+.rpg-sheet { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 24px; align-items: start }
+@media (max-width: 960px) { .rpg-sheet { grid-template-columns: minmax(0, 1fr) } }
+.rpg-hero { padding: 0; overflow: hidden; position: sticky; top: 84px }
+@media (max-width: 960px) { .rpg-hero { position: static } }
+.rpg-fig { background: #121318; aspect-ratio: 520 / 800; display: grid; place-items: center; overflow: hidden }
+.rpg-fig img { width: 100%; height: 100%; object-fit: cover; display: block }
+.rpg-fig.sm { border-radius: 12px }
+.rpg-fig-load { color: #a6a9b0; font-size: 14px }
+@media (max-width: 960px) { .rpg-hero .rpg-fig { max-height: 62vh; aspect-ratio: auto; height: 62vh } .rpg-hero .rpg-fig img { object-fit: contain } }
+.rpg-id { padding: 16px 20px 20px; display: grid; gap: 6px }
+.rpg-belt-line { display: flex; align-items: center; gap: 10px; font-weight: 650 }
+.rpg-belt-sw { flex: none; display: inline-block; width: 34px; height: 12px; border-radius: 3px; vertical-align: middle;
+  background: linear-gradient(90deg, var(--b) 0 62%, var(--s) 62% 82%, var(--b) 82%); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25) }
+.rpg-side { display: grid; gap: 20px }
+.rpg-pts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 0 }
+@media (max-width: 600px) { .rpg-pts { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.rpg-pts div { background: var(--surface2); border-radius: 12px; padding: 8px 12px }
+.rpg-pts dt { font-size: 13px; color: var(--muted); font-weight: 600 }
+.rpg-pts dd { margin: 0; font: 700 20px/1.2 var(--font-display) }
+.rpg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px }
+.rpg-stat { display: grid; gap: 10px; align-content: start }
+.rpg-stat-head { display: flex; justify-content: space-between; align-items: baseline }
+.rpg-stat-head b { font: 750 26px/1 var(--font-display); color: var(--c) }
+.rpg-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px }
+.rpg-facts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px }
+.rpg-facts li > span:first-child { color: var(--muted) }
+.rpg-facts li > b { text-align: end }
+.rpg-facts li > small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px }
+.rpg-facts li > .btn, .rpg-facts li > .tag { grid-column: 1 / -1; justify-self: start; margin-top: 4px }
+.rpg-ach { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.rpg-ach li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--surface2) }
+.rpg-ach-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c) }
+.rpg-cmp-pick { display: flex; flex-wrap: wrap; gap: 10px }
+.rpg-cmp-pick .lab { font-size: 13px; color: var(--muted); font-weight: 600 }
+.rpg-cmp-pick select { min-height: 40px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); padding: 4px 8px }
+.rpg-cmp-figs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; max-width: 620px; margin: 0 auto 16px }
+.rpg-cmp-col { margin: 0; display: grid; gap: 6px; text-align: center }
+.rpg-cmp-arrow { font-size: 28px; color: var(--muted) }
+.rpg-cmp-t { width: 100%; border-collapse: collapse; font-size: 14px }
+.rpg-cmp-t th, .rpg-cmp-t td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: start }
+.rpg-cmp-t thead th { color: var(--muted); font-size: 13px }
+.rpg-belts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.rpg-belt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px }
+.rpg-belt .rpg-belt-sw { width: 46px; height: 14px }
+.rpg-belt-body { display: grid; gap: 1px }
+.rpg-belt.got { opacity: .85 }
+.rpg-belt.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)) }
+.rpg-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px }
+.rpg-pick-opt { display: grid; gap: 6px; justify-items: center; text-align: center; border: 2px solid var(--line); border-radius: 14px; padding: 10px; cursor: pointer; font-weight: 600; font-size: 14px }
+.rpg-pick-opt img { width: 100%; height: auto; border-radius: 10px; background: #121318 }
+.rpg-pick-opt input { position: absolute; opacity: 0; pointer-events: none }
+.rpg-pick-opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.rpg-pick-opt:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px }
+.rpg-name { margin-top: 16px; max-width: 360px }
+.rpg-cfg-set { border: 0; padding: 0; margin: 0 0 14px }
+.rpg-cfg-set legend { font-weight: 700; margin-bottom: 6px }
+.rpg-bs-rows { display: grid; gap: 8px; margin: 12px 0 }
+.rpg-bs-row { display: grid; grid-template-columns: 24px minmax(120px, 1fr) 46px auto 46px auto; gap: 8px; align-items: center }
+@media (max-width: 600px) { .rpg-bs-row { grid-template-columns: 24px minmax(0, 1fr) 46px; } .rpg-bs-row .row-btns { grid-column: 2 / -1 } }
+.rpg-bs-n { color: var(--muted); font-weight: 700; text-align: end }
+.rpg-bs-row input[type=text] { min-height: 42px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); padding: 6px 10px }
+.rpg-bs-row input[type=color] { width: 46px; height: 42px; border: 1.5px solid var(--line); border-radius: 10px; padding: 2px; background: var(--surface) }
+.rpg-bs-row input[type=color]:disabled { opacity: .35 }
+.rpg-bs-row .icon-btn { width: 40px; height: 40px }
+@media (max-width: 1320px) and (min-width: 1021px) { .nav a { padding: 10px 9px } .nav { gap: 0 } .privacy span { display: none } }
+.rpg-cfg-set .fgrid { align-items: end }
