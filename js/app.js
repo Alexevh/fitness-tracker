@@ -1403,19 +1403,17 @@
         <div class="row-btns" style="margin-top:12px"><button type="button" class="btn" data-action="r-examples">Agregar recompensas de ejemplo</button></div>`;
       return;
     }
-    el.innerHTML = R.CATEGORIES.map(cat => {
-      const list = s.rewards.filter(r => r.category === cat).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
-      if (!list.length) return '';
-      return `<h3 class="rw-cat">${esc(cat)}</h3><ul class="rw-list">${list.map(r => {
+    // Todo el catálogo junto, de menor a mayor costo; la categoría queda como etiqueta.
+    const list = [...s.rewards].sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+    el.innerHTML = `<ul class="rw-list">${list.map(r => {
         const short = r.cost - bal;
-        return `<li class="rw">${rwThumb(r)}<div class="rw-main"><b>${esc(r.name)}</b>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}
+        return `<li class="rw">${rwThumb(r)}<div class="rw-main"><b>${esc(r.name)}</b><span class="rw-tag">${esc(r.category)}</span>${r.description ? `<span class="muted small">${esc(r.description)}</span>` : ''}
             ${short > 0 ? `<span class="muted small">Te faltan ${esc(pts(short))}</span>` : ''}</div>
           <span class="rw-cost">${esc(pts(r.cost))}</span>
           <div class="rw-acts"><button type="button" class="btn sm primary" data-redeem="${esc(r.id)}" ${short > 0 ? 'disabled' : ''} aria-label="Canjear ${esc(r.name)} por ${esc(pts(r.cost))}">Canjear</button>
             <button type="button" class="btn sm ghost" data-edit="reward" data-id="${esc(r.id)}" aria-label="Editar ${esc(r.name)}">Editar</button>
             <button type="button" class="btn sm ghost danger" data-del="reward" data-id="${esc(r.id)}" aria-label="Eliminar ${esc(r.name)}">Eliminar</button></div></li>`;
       }).join('')}</ul>`;
-    }).join('');
   }
 
   async function redeemReward(id) {

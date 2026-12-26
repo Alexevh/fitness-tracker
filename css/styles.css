@@ -593,3 +593,4 @@ dialog::backdrop { background: rgb(10 10 12 / .5) }
 .rw-img-ctrl input[type=file]:focus-visible + .row-btns label { outline: 2px solid var(--accent); outline-offset: 2px }
 .rw-img-ctrl label.btn { cursor: pointer }
 .lbl-like { font-weight: 650; font-size: 15px }
+.rw-tag { justify-self: start; font-size: 12px; font-weight: 650; color: var(--muted, inherit); background: var(--surface2); border-radius: 999px; padding: 1px 8px }
