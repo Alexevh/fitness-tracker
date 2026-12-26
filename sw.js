@@ -1,6 +1,6 @@
 /* Service worker: guarda la app en caché para que funcione sin conexión.
    Estrategia: responde desde la caché y actualiza en segundo plano. Solo archivos propios. */
-const CACHE = 'avance-v14';
+const CACHE = 'avance-v15';
 const ASSETS = ['./', './index.html', './css/styles.css', './js/utils.js', './js/rewards.js', './js/walk.js', './js/walkmap.js', './js/store.js', './js/analytics.js',
   './js/charts.js', './js/app.js', './manifest.webmanifest', './icon.svg'];
 

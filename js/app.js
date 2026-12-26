@@ -146,9 +146,14 @@
       const lvBefore = new Set(Store.get().milestones.map(m => m.level));
       const wBefore = kind === 'activity' && r.value.steps != null ? walkReached(r.value.date) : null;
       const wasEdit = !!c.editId;
+      // Récords de series al fallo: superar la mejor marca de cualquier otro día.
+      const records = kind !== 'activity' ? [] : MAX_SETS.filter(m => {
+        const prev = A.bestBefore(Store.get(), m.k, r.value.date, c.editId);
+        return r.value[m.k] != null && prev > 0 && r.value[m.k] > prev;
+      }).map(m => `${m.label.toLowerCase()} (${r.value[m.k]})`);
       try { Store.save(kind, r.value, c.editId); }
       catch (err) { toast(err.message); return; }
-      toast(wasEdit ? 'Cambios guardados.' : txt.saved);
+      toast((wasEdit ? 'Cambios guardados.' : txt.saved) + (records.length ? ` ¡Récord nuevo de ${records.join(' y ')}!` : ''));
       if (kind === 'measurement' && r.value.weight != null) { celebrate(before, r.value); levelToast(lvBefore); }
       if (wBefore != null) walkToast(r.value.date, wBefore);
       c.reset();
@@ -568,6 +573,7 @@
   function renderActivity() {
     const s = Store.get();
     renderHeat(s);
+    renderMaxSets(s);
     const weeks = A.weeks(s, 8);
     $('#weeks-table').innerHTML = `<table><thead><tr><th>Semana</th><th>Pasos/día</th><th>Pesas</th><th>Karate</th><th>Sueño/noche</th><th>Días</th></tr></thead><tbody>
       ${weeks.map((w, i) => `<tr><td>${i === 0 ? 'Esta semana' : esc(U.fmtShort(w.start) + ' – ' + U.fmtShort(w.end))}</td>
@@ -580,13 +586,44 @@
     if (!all.length) { el.innerHTML = '<p class="muted">No hay registros en este rango.</p>'; return; }
     const rows = all.slice(0, ui.aLimit);
     const goal = s.goals.steps;
-    el.innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Pasos</th><th>Pesas (min)</th><th>Karate (h)</th><th>Sueño (h)</th><th>Notas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+    el.innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Pasos</th><th>Pesas (min)</th><th>Karate (h)</th><th>Sueño (h)</th><th>Abdominales</th><th>Flexiones</th><th>Notas</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
       ${rows.map(a => `<tr><td>${esc(U.fmtDate(a.date))} <span class="muted small">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][U.weekday(a.date)]}</span></td>
         <td>${cell(a.steps, 0)}${goal && a.steps >= goal ? ' <span class="tag">meta</span>' : ''}</td>
         <td>${cell(a.weightsMin, 0)}</td><td>${cell(a.karateHours, 2)}</td><td>${cell(a.sleepHours, 2)}</td>
+        <td>${cell(a.situps, 0)}</td><td>${cell(a.pushups, 0)}</td>
         <td class="notes">${esc(a.notes || '')}</td>${actions('activity', a)}</tr>`).join('')}</tbody></table></div>
       <div class="table-foot"><span class="muted small">${rows.length} de ${all.length} registros</span>
       ${all.length > rows.length ? '<button type="button" class="btn sm" data-action="more-a">Mostrar más</button>' : ''}</div>`;
+  }
+
+  const MAX_SETS = [
+    { k: 'situps', label: 'Abdominales', color: 'var(--c-situps)' },
+    { k: 'pushups', label: 'Flexiones', color: 'var(--c-pushups)' },
+  ];
+  /** Series al fallo: récord, última serie, cambio desde la primera y gráfico de la evolución. */
+  function renderMaxSets(s) {
+    const data = MAX_SETS.map(m => ({ ...m, ...A.maxSet(s, m.k) }));
+    const host = $('#ch-maxsets');
+    if (!data.some(d => d.n)) {
+      $('#maxsets').innerHTML = '<p class="muted small">Anotá en el formulario cuántos abdominales o flexiones hiciste en una serie al fallo. Acá vas a ver tu récord y cómo progresás.</p>';
+      host.hidden = true; return;
+    }
+    host.hidden = false;
+    const rep = n => `${U.fmt(n, 0)} ${n === 1 ? 'repetición' : 'repeticiones'}`;
+    $('#maxsets').innerHTML = `<div class="maxsets">${data.map(d => !d.n ? `<div class="ms" style="--c:${d.color}"><h3>${d.label}</h3><p class="muted small">Todavía sin series registradas.</p></div>` : `
+      <div class="ms" style="--c:${d.color}"><h3>${d.label}</h3>
+        <div class="big">${esc(U.fmt(d.best.v, 0))}</div><p class="muted small">récord, el ${esc(U.fmtDate(d.best.date))}</p>
+        <p class="small">Última serie: <b>${esc(rep(d.last.v))}</b> (${esc(U.fmtShort(d.last.date))})${d.isRecord ? ' <span class="tag">récord</span>' : ''}</p>
+        ${d.n > 1 ? `<p class="small">Desde la primera: <b>${esc(U.signed(d.last.v - d.first.v, 0))}</b> (${esc(U.fmt(d.first.v, 0))} → ${esc(U.fmt(d.last.v, 0))}) en ${d.n} series</p>` : '<p class="muted small">Primera serie registrada.</p>'}
+      </div>`).join('')}</div>`;
+    const from = data.filter(d => d.n).map(d => d.first.date).sort()[0];
+    Charts.time(host, {
+      from: from < U.addDays(U.todayISO(), -13) ? from : U.addDays(U.todayISO(), -13), to: U.todayISO(), yZero: true,
+      series: data.filter(d => d.n).map(d => ({ name: d.label, color: d.color, type: 'linedots', width: 2.5, points: d.pts, fmt: v => rep(v) })),
+      yFmt: v => U.fmt(v, 0),
+      empty: 'Sin series al fallo registradas.',
+      label: 'Gráfico de repeticiones por serie al fallo de abdominales y flexiones. Usá las flechas para recorrer los valores.',
+    });
   }
 
   function renderHeat(s) {
@@ -609,6 +646,8 @@
         if (a.weightsMin) label += `, ${a.weightsMin} min de pesas`;
         if (a.karateHours) label += `, ${U.fmt(a.karateHours, 2)} h de karate`;
         if (a.sleepHours != null) label += `, ${U.fmt(a.sleepHours, 2)} h de sueño`;
+        if (a.situps) label += `, ${a.situps} abdominales`;
+        if (a.pushups) label += `, ${a.pushups} flexiones`;
       }
       cells += `<button type="button" tabindex="-1" class="c" data-day="${d}" title="${esc(U.fmtDate(d) + ': ' + label)}" style="background:${bg}"></button>`;
     }

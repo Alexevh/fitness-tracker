@@ -225,6 +225,24 @@
     return n;
   };
 
+  // ---------- Series al fallo ----------
+  /**
+   * Progreso de una serie al fallo (situps o pushups): cada registro, el mejor, el último, el primero y
+   * si el último es un récord nuevo (supera todo lo anterior).
+   */
+  A.maxSet = (s, key) => {
+    const pts = s.activities.filter(a => a[key] != null && a[key] > 0).map(a => ({ date: a.date, v: a[key] }));
+    if (!pts.length) return { pts, n: 0 };
+    let best = pts[0];
+    for (const p of pts) if (p.v > best.v) best = p;
+    const last = pts[pts.length - 1], first = pts[0];
+    const prevBest = pts.slice(0, -1).reduce((m, p) => Math.max(m, p.v), 0);
+    return { pts, n: pts.length, best, last, first, isRecord: pts.length > 1 && last.v > prevBest, prevBest };
+  };
+  /** Mejor marca antes de una fecha (excluida): para saber si un registro nuevo es récord. */
+  A.bestBefore = (s, key, iso, excludeId) =>
+    s.activities.reduce((m, a) => a.id !== excludeId && a.date !== iso && a[key] != null && a[key] > m ? a[key] : m, 0);
+
   root.A = A;
   if (typeof module !== 'undefined') module.exports = A;
 })(typeof window !== 'undefined' ? window : globalThis);

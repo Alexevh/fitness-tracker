@@ -181,7 +181,7 @@ test('sueño en el registro diario, CSV y análisis', () => {
   assert.ok(Store.validate('activity', { date: '02/11/2026', sleepHours: '25' }).errors.sleepHours);
   Store.save('activity', ok.value);
   const csv = Store.exportCSV('activity');
-  assert.match(csv, /fecha;pasos;pesas_min;karate_h;sueno_h;notas/);
+  assert.match(csv, /fecha;pasos;pesas_min;karate_h;sueno_h;abdominales;flexiones;notas/);
   assert.match(csv, /02\/11\/2026;;;;7,5;/);
   Store.clear();
   assert.equal(Store.importText('Fecha;Sueño (h)\n03/11/2026;6,25', 's.csv', 'merge').activities, 1);
@@ -417,4 +417,28 @@ test('viaje: todos los lugares menos Hobbiton son destinos, con ilustración pro
     assert.ok(j.stops.every((s, i) => i === 0 || s.at > j.stops[i - 1].at), `${k}: paradas en orden`);
     assert.notEqual(WM.art(k), WM.art('nada'), `${k}: ilustración`);
   }
+});
+
+test('series al fallo: abdominales y flexiones, récord y progreso sin meta', () => {
+  Store.clear();
+  const d = k => U.fmtDate(U.addDays(U.todayISO(), -k));
+  // Solo series al fallo también es un registro válido.
+  const r = Store.validate('activity', { date: d(10), situps: '20', pushups: '10' });
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  Store.save('activity', r.value);
+  assert.equal(Store.validate('activity', { date: d(9), pushups: '12,5' }).ok, false, 'entero');
+  assert.equal(Store.validate('activity', { date: d(9), situps: '-1' }).ok, false, 'no negativo');
+  Store.save('activity', Store.validate('activity', { date: d(6), steps: '8000', situps: '26', pushups: '9' }).value);
+  Store.save('activity', Store.validate('activity', { date: d(2), situps: '24', pushups: '14' }).value);
+  const su = A.maxSet(Store.get(), 'situps'), pu = A.maxSet(Store.get(), 'pushups');
+  assert.equal(su.n, 3); assert.equal(su.best.v, 26); assert.equal(su.last.v, 24); assert.equal(su.isRecord, false);
+  assert.equal(pu.best.v, 14); assert.equal(pu.isRecord, true); assert.equal(pu.last.v - pu.first.v, 4);
+  // Un día sin series no cuenta, y el registro de otro día no se compara consigo mismo.
+  assert.equal(A.bestBefore(Store.get(), 'pushups', U.addDays(U.todayISO(), -2)), 10);
+  // El CSV exporta e importa las columnas nuevas.
+  const csv = Store.exportCSV('activity');
+  assert.match(csv.split('\r\n')[0], /abdominales;flexiones/);
+  Store.clear();
+  Store.importText(csv, 'a.csv', 'merge');
+  assert.equal(A.maxSet(Store.get(), 'pushups').best.v, 14);
 });

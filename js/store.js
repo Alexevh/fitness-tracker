@@ -20,6 +20,9 @@
       { k: 'weightsMin', label: 'Pesas', unit: 'min', min: 0, max: 600, int: true, csv: 'pesas_min' },
       { k: 'karateHours', label: 'Karate', unit: 'h', min: 0, max: 12, dec: 2, csv: 'karate_h' },
       { k: 'sleepHours', label: 'Sueño', unit: 'h', min: 0, max: 24, dec: 2, csv: 'sueno_h' },
+      // Series al fallo: repeticiones de una sola serie hasta no poder más (sin meta, para ver el progreso).
+      { k: 'situps', label: 'Abdominales', unit: 'repeticiones', min: 0, max: 2000, int: true, csv: 'abdominales' },
+      { k: 'pushups', label: 'Flexiones', unit: 'repeticiones', min: 0, max: 2000, int: true, csv: 'flexiones' },
     ],
   };
   const LIST = { measurement: 'measurements', activity: 'activities' };
@@ -76,7 +79,7 @@
     let any = false;
     for (const f of FIELDS[kind]) { const n = num(f, raw[f.k], errors); v[f.k] = n; if (n !== null) any = true; }
     if (!any && !FIELDS[kind].some(f => errors[f.k])) {
-      errors._form = kind === 'measurement' ? 'Completá al menos una medida (peso o perímetros).' : 'Completá al menos un dato: pasos, pesas, karate o sueño (pueden ser ceros).';
+      errors._form = kind === 'measurement' ? 'Completá al menos una medida (peso o perímetros).' : 'Completá al menos un dato: pasos, pesas, karate, sueño, abdominales o flexiones (pueden ser ceros).';
     }
     const notes = String(raw.notes == null ? '' : raw.notes).trim();
     if (notes.length > 500) errors.notes = 'Las notas pueden tener hasta 500 caracteres.';
@@ -586,6 +589,7 @@
     [/^(fecha|date|dia)/, 'date'], [/^(peso|weight)/, 'weight'], [/^(cintura|waist)/, 'waist'],
     [/^(espalda|back)/, 'back'], [/^(pierna|legs?|muslo)/, 'legs'], [/^(brazo|arms?)/, 'arms'],
     [/^(pasos|steps)/, 'steps'], [/^(pesas|weights|gym)/, 'weightsMin'], [/^karate/, 'karateHours'], [/^(sueno|sleep|dormi)/, 'sleepHours'],
+    [/^(abdominal|situps?|sit-ups?|crunch)/, 'situps'], [/^(flexion|lagartija|pushups?|push-ups?)/, 'pushups'],
     [/^(notas?|notes?|comentario)/, 'notes'], [/^(tipo|type)$/, 'type'],
     [/^(inicio|start)/, 'start'], [/^(fin|end)\b/, 'end'], [/^(meta|target)/, 'targetH'],
   ];
@@ -598,9 +602,9 @@
       return { measurements: [], activities: [], fasts };
     }
     if (!keys.includes('date')) throw new Error('El CSV necesita una columna "fecha" (o "inicio" y "fin" para ayunos).');
-    const mKeys = ['weight', 'waist', 'back', 'legs', 'arms'], aKeys = ['steps', 'weightsMin', 'karateHours', 'sleepHours'];
+    const mKeys = ['weight', 'waist', 'back', 'legs', 'arms'], aKeys = ['steps', 'weightsMin', 'karateHours', 'sleepHours', 'situps', 'pushups'];
     const hasM = keys.some(k => mKeys.includes(k)), hasA = keys.some(k => aKeys.includes(k));
-    if (!hasM && !hasA) throw new Error('No se reconocieron columnas de mediciones (peso, cintura…) ni de actividad (pasos, pesas, karate, sueño).');
+    if (!hasM && !hasA) throw new Error('No se reconocieron columnas de mediciones (peso, cintura…) ni de actividad (pasos, pesas, karate, sueño, abdominales, flexiones).');
     const out = { measurements: [], activities: [] };
     for (const r of rows.slice(1)) {
       const o = {}; keys.forEach((k, i) => { if (k) o[k] = r[i] != null ? r[i].trim() : ''; });
@@ -717,7 +721,14 @@
         fs.push({ id: U.uid(), start: `${U.addDays(date, -1)}T${hm(startMin)}`, end: `${date}T${hm(endMin)}`, targetH: target, notes: '' });
       }
       w -= 0.03 + (steps - 8500) * 0.00003 + wmin * 0.0003 + kh * 0.015 - (lazy ? 0.02 : 0) + fastH * 0.0015 + (sleep - 7) * 0.012;
-      if (rnd() < 0.93 || i === days - 1) as.push({ id: U.uid(), date, steps, weightsMin: wmin, karateHours: kh, sleepHours: sleep, notes: '' });
+      // Series al fallo dos veces por semana desde el segundo mes, con progreso gradual.
+      let situps = null, pushups = null;
+      if (i >= 30 && (wd === 1 || wd === 4) && !lazy) {
+        const t = (i - 30) / (days - 30);
+        situps = Math.max(5, Math.round(22 + t * 24 + gauss() * 2.5));
+        pushups = Math.max(3, Math.round(11 + t * 15 + gauss() * 1.8));
+      }
+      if (rnd() < 0.93 || i === days - 1 || situps != null) as.push({ id: U.uid(), date, steps, weightsMin: wmin, karateHours: kh, sleepHours: sleep, situps, pushups, notes: '' });
       if (([0, 2, 4].includes(wd) && rnd() < 0.85) || i === 0 || i === days - 1) {
         const f = 94.2 - w;
         const m = { id: U.uid(), date, weight: Number((w + gauss() * 0.25).toFixed(1)), waist: null, back: null, legs: null, arms: null, notes: '' };

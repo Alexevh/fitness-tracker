@@ -23,6 +23,8 @@
   --c-karate: light-dark(#b87800, #f2b233);
   --c-fast: light-dark(#c2297a, #ff7ab8);
   --c-sleep: light-dark(#5f7f00, #b5d94a);
+  --c-situps: light-dark(#c2410c, #fb923c);
+  --c-pushups: light-dark(#0e7490, #22d3ee);
   --ok: light-dark(#13804e, #4cd08d);
   --bad: light-dark(#c0322b, #ff7b72);
   --warn-bg: light-dark(#fff3d6, #3a2f12);
@@ -495,3 +497,12 @@ dialog::backdrop { background: rgb(10 10 12 / .5) }
 @media print {
   .top, .nav, .toasts, form, .btn { display: none !important }
 }
+
+/* Series al fallo */
+.form .subset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 4px; margin: 4px 0 14px; min-width: 0 }
+.form .subset legend { padding: 0 6px; font-weight: 600 }
+.maxsets { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px }
+.maxsets .ms { border-radius: 12px; background: var(--surface2); padding: 10px 12px; border-left: 4px solid var(--c) }
+.maxsets .ms h3 { margin: 0 0 4px; font-size: .95rem }
+.maxsets .ms .big { font-size: 1.6rem; font-weight: 700; line-height: 1.1 }
+.maxsets .ms p { margin: 2px 0 0 }

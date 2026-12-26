@@ -196,7 +196,7 @@
   <div class="wrap">
     <div class="view-head">
       <div><h1 id="h-actividad" tabindex="-1">Actividad</h1>
-      <p>Un registro por día: pasos, minutos de pesas, horas de karate y horas que dormiste la noche anterior. Un día de descanso también suma información: anotalo con ceros.</p></div>
+      <p>Un registro por día: pasos, minutos de pesas, horas de karate, horas que dormiste la noche anterior y, si las hiciste, tus series al fallo de abdominales y flexiones. Un día de descanso también suma información: anotalo con ceros.</p></div>
     </div>
     <div class="split">
       <form id="a-form" class="card form" novalidate aria-labelledby="a-form-title">
@@ -213,6 +213,13 @@
           <div class="field"><label for="a-karateHours">Karate <span class="unit">horas</span></label><input id="a-karateHours" name="karateHours" type="text" inputmode="decimal" autocomplete="off" placeholder="1,5"><p class="err" id="a-karateHours-err"></p></div>
           <div class="field"><label for="a-sleepHours">Sueño <span class="unit">horas, noche anterior</span></label><input id="a-sleepHours" name="sleepHours" type="text" inputmode="decimal" autocomplete="off" placeholder="7,5"><p class="err" id="a-sleepHours-err"></p></div>
         </div>
+        <fieldset class="subset">
+          <legend>Series al fallo <span class="unit">opcional · una serie, hasta no poder más</span></legend>
+          <div class="fgrid">
+            <div class="field"><label for="a-situps">Abdominales <span class="unit">repeticiones</span></label><input id="a-situps" name="situps" type="text" inputmode="numeric" autocomplete="off" placeholder="30"><p class="err" id="a-situps-err"></p></div>
+            <div class="field"><label for="a-pushups">Flexiones <span class="unit">repeticiones</span></label><input id="a-pushups" name="pushups" type="text" inputmode="numeric" autocomplete="off" placeholder="15"><p class="err" id="a-pushups-err"></p></div>
+          </div>
+        </fieldset>
         <div class="field"><label for="a-notes">Notas <span class="unit">opcional</span></label><textarea id="a-notes" name="notes" rows="2" maxlength="500"></textarea><p class="err" id="a-notes-err"></p></div>
         <div class="form-actions"><button class="btn primary" type="submit" id="a-submit">Guardar actividad</button></div>
       </form>
@@ -221,6 +228,11 @@
         <section class="card" aria-labelledby="h-heat">
           <div class="card-head"><h2 id="h-heat">Pasos de las últimas 20 semanas</h2><span class="muted small">Tocá un día para cargarlo en el formulario</span></div>
           <div id="heat"></div>
+        </section>
+        <section class="card" aria-labelledby="h-maxsets">
+          <div class="card-head"><h2 id="h-maxsets">Series al fallo</h2><span class="muted small">Sin meta: solo tu progreso</span></div>
+          <div id="maxsets"></div>
+          <div class="chart" id="ch-maxsets" style="--h:220px"></div>
         </section>
         <section class="card" aria-labelledby="h-weeks">
           <div class="card-head"><h2 id="h-weeks">Resumen semanal</h2></div>
