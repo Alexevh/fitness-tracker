@@ -21,6 +21,15 @@ Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas,
 - **Datos**: respaldo JSON, exportación CSV (separador `;`, coma decimal, fechas DD/MM/AAAA), importación JSON/CSV con modo combinar o reemplazar, datos de ejemplo y borrado total.
 - Interfaz en español, kg/cm, fechas DD/MM/AAAA, tema claro/oscuro automático, responsive, navegable con teclado (los gráficos se recorren con las flechas) y PWA instalable con service worker.
 
+## Imágenes
+
+Algunas paradas del viaje usan una imagen en lugar de la ilustración dibujada (`WM.PHOTOS` en `js/walkmap.js`, archivos en `css/images/`):
+
+- **Amon Sûl**: *Dunluce Castle, County Antrim, Ireland*, fotocromo de la Photochrom Print Collection (Library of Congress, LCCN 2002717364). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dunluce_Castle._County_Antrim,_Ireland-LCCN2002717364.tif).
+- **Rivendel**: *Lauterbrunnen Valley with Staubbach, Bernese Oberland, Switzerland*, fotocromo de la Photochrom Print Collection (Library of Congress, LCCN 2001701212). Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lauterbrunnen_Valley_with_Staubbach,_Bernese_Oberland,_Switzerland-LCCN2001701212.jpg).
+- **Bree**: imagen generada con IA para esta app.
+- **Hobbiton**: foto aportada por el autor.
+
 ## Uso local
 
 No requiere build. Serví la carpeta con cualquier servidor estático:

@@ -430,7 +430,7 @@
   WM.PHOTOS = {
     hobbiton: { src: 'css/images/hobbiton.jpg', pos: '50% 50%' },
     bree: { src: 'css/images/bree.webp', pos: '50% 50%' },
-    amonsul: { src: 'css/images/amonsul.webp', pos: '50% 50%' },
+    amonsul: { src: 'css/images/amonsul.webp', pos: '50% 30%' },
     rivendell: { src: 'css/images/rivendell.webp', pos: '50% 50%' },
   };
   WM.art = (key, label) => WM.PHOTOS[key]
