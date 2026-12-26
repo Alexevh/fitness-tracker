@@ -1,8 +1,13 @@
 # Relieve del mapa del Viaje
 
-`css/images/mapa/tierra-media.webp` es el fondo del mapa de la sección Viaje: un relieve renderizado en Blender.
-Los rótulos, la ruta, la brújula y el marco siguen siendo SVG ([js/walkmap.js](../../js/walkmap.js)), y el dibujo
+`css/images/mapa/tierra-media.webp` es el fondo del mapa de la sección Viaje: una maqueta en relieve renderizada en
+Blender con una cámara ortográfica inclinada (40°), árboles en 3D, el canto del bloque y su sombra, con fondo transparente.
+Los rótulos, la ruta, las paradas y la brújula siguen siendo SVG ([js/walkmap.js](../../js/walkmap.js)), y el dibujo
 vectorial original queda debajo como respaldo mientras la imagen carga o si falla.
+
+Para que el SVG coincida con la imagen, el render también escribe [js/walkrelief.js](../../js/walkrelief.js): la proyección
+de la cámara y una grilla de alturas del terreno. Un punto del dibujo `(x, y)` se ve en `(x, y·C + OY − z·ZK)`, así las
+rutas suben por los pasos de montaña. Sin ese archivo el mapa se ve de arriba, como el dibujo original.
 
 ## Origen y licencia
 
@@ -17,14 +22,16 @@ Desde la raíz del repo:
 
 ```sh
 node tools/map/exportar-geo.js tools/map/geo.json
-blender -b --factory-startup -P tools/map/relieve.py -- --geo tools/map/geo.json --out <tmp>/relieve.png
+blender -b --factory-startup -P tools/map/relieve.py -- --geo tools/map/geo.json --out <tmp>/relieve.png --proyeccion js/walkrelief.js
 python tools/map/empaquetar.py <tmp>/relieve.png css/images/mapa/tierra-media.webp --ancho 3200 --calidad 80
 ```
 
-- El render completo (3200 × 2200, 64 muestras) tarda unos 4 minutos con una RTX 3060 (Cycles con OptiX).
-- `--rapido` hace una prueba a 1600 × 1100 con 16 muestras, en menos de un minuto.
+- La imagen y `js/walkrelief.js` van siempre juntos: regeneralos en el mismo paso y comitealos juntos.
+- El render completo (3200 × 1974, 64 muestras) tarda unos 3 minutos con una RTX 3060 (Cycles con OptiX).
+- `--rapido` hace una prueba a mitad de resolución con 16 muestras, en menos de un minuto (con `--proyeccion` apuntá a otro archivo para no pisar el definitivo).
 - `--diagnostico` guarda los campos intermedios (tierra, ríos, montañas, bosques…) en escala de grises y termina sin renderizar.
-- `--exag` cambia la exageración vertical del relieve (por defecto 0.55).
+- `--exag` cambia la exageración vertical del relieve (por defecto 0.85), `--inclinacion` el ángulo de la cámara
+  (por defecto 40°), `--canto` el grosor del bloque y `--arboles` la separación entre árboles.
 
 Si cambiás la geografía en `walkmap.js` (por ejemplo, un río o una cordillera), volvé a correr los tres pasos para que
 el relieve coincida con los rótulos y las rutas.
@@ -32,5 +39,6 @@ el relieve coincida con los rótulos y las rutas.
 ## Archivos
 
 - `exportar-geo.js`: vuelca `WM.GEO` y los trazados exactos del SVG (costa, ríos, lagos) a `geo.json`.
-- `relieve.py`: arma el mapa de alturas y los colores, construye la malla y renderiza con luz del noroeste.
-- `empaquetar.py`: tono levemente cálido, viñeta suave y conversión a WebP.
+- `relieve.py`: arma el mapa de alturas y los colores, construye el terreno, los árboles y el canto, renderiza con luz
+  del noroeste y escribe la proyección.
+- `empaquetar.py`: tono levemente cálido y conversión a WebP (conserva la transparencia).

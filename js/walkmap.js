@@ -6,10 +6,28 @@
   'use strict';
   const U = root.U || (typeof require !== 'undefined' ? require('./utils.js') : null);
   const WM = {};
-  WM.W = 1600; WM.H = 1100;
   /** Relieve renderizado en Blender a partir de esta misma geografía (tools/map). Mientras no carga se ve el dibujo vectorial. */
   WM.BG = 'css/images/mapa/tierra-media.webp';
   const f1 = n => Math.round(n * 10) / 10;
+
+  // ---------------------------------------------------------------- Proyección
+  // El relieve se ve con una cámara inclinada (vista de maqueta). js/walkrelief.js, generado junto con la imagen,
+  // trae la proyección y una grilla de alturas: un punto del dibujo (x, y) cae en pantalla en (x, y·C + OY − z·ZK).
+  // Sin ese archivo el mapa se ve de arriba, como el dibujo original.
+  const RL = root.WM_RELIEF || (typeof require !== 'undefined' ? (() => { try { return require('./walkrelief.js'); } catch (e) { return null; } })() : null);
+  WM.RELIEF = !!RL;
+  WM.W = 1600; WM.H = RL ? RL.H : 1100;
+  const ZG = RL ? Uint8Array.from(atob(RL.z), ch => ch.charCodeAt(0)) : null;
+  function zAt(x, y) {
+    const gx = Math.max(0, Math.min(RL.zw - 1.001, x / RL.step)), gy = Math.max(0, Math.min(RL.zh - 1.001, y / RL.step));
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, at = (i, j) => ZG[j * RL.zw + i];
+    const v = at(x0, y0) * (1 - fx) * (1 - fy) + at(x0 + 1, y0) * fx * (1 - fy) + at(x0, y0 + 1) * (1 - fx) * fy + at(x0 + 1, y0 + 1) * fx * fy;
+    return v / 255 * RL.zmax;
+  }
+  /** Punto del dibujo → punto en pantalla (coordenadas del SVG). */
+  WM.pt = (x, y) => RL ? { x: f1(x), y: f1(y * RL.C + RL.OY - zAt(x, y) * RL.ZK) } : { x, y };
+  /** Ángulo de un rótulo girado, tal como se ve con la inclinación. */
+  const tiltRot = deg => RL ? f1(Math.atan2(Math.sin(deg * Math.PI / 180) * RL.C, Math.cos(deg * Math.PI / 180)) * 180 / Math.PI) : deg;
 
   // ---------------------------------------------------------------- Geometría
   /** Curva suave (Catmull-Rom → Bézier) que pasa por los puntos. */
@@ -98,9 +116,12 @@
     }
     return out;
   }
-  const label = (x, y, text, cls, o = {}) =>
-    `<text class="${cls}" x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.rot ? ` transform="rotate(${o.rot} ${x} ${y})"` : ''}>${U.esc(text)}</text>`;
-  const dot = (x, y) => `<circle class="pl" cx="${x}" cy="${y}" r="4"/>`;
+  /** Rótulo en coordenadas de pantalla. */
+  const text = (x, y, t, cls, o = {}) =>
+    `<text class="${cls}" x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.rot ? ` transform="rotate(${o.rot} ${x} ${y})"` : ''}>${U.esc(t)}</text>`;
+  /** Rótulo ubicado en un punto del dibujo. */
+  const label = (x, y, txt, cls, o = {}) => { const q = WM.pt(x, y); return text(q.x, q.y, txt, cls, o.rot ? { ...o, rot: tiltRot(o.rot) } : o); };
+  const dot = (x, y) => { const q = WM.pt(x, y); return `<circle class="pl" cx="${q.x}" cy="${q.y}" r="4"/>`; };
   const tower = (x, y, s = 1) => `<path class="tw" d="M${x - 5 * s} ${y}L${x - 3.5 * s} ${y - 20 * s}L${x - 6 * s} ${y - 22 * s}L${x - 6 * s} ${y - 27 * s}L${x - 3 * s} ${y - 27 * s}L${x - 3 * s} ${y - 24 * s}L${x - 1 * s} ${y - 24 * s}L${x - 1 * s} ${y - 27 * s}L${x + 1 * s} ${y - 27 * s}L${x + 1 * s} ${y - 24 * s}L${x + 3 * s} ${y - 24 * s}L${x + 3 * s} ${y - 27 * s}L${x + 6 * s} ${y - 27 * s}L${x + 6 * s} ${y - 22 * s}L${x + 3.5 * s} ${y - 20 * s}L${x + 5 * s} ${y}Z"/>`;
 
   function compass(cx, cy, r) {
@@ -192,19 +213,27 @@
     const P = i => pts[Math.max(0, Math.min(last, i))];
     const out = [];
     for (let k = 0; k < idx.length - 1; k++) {
-      let d = `M${pts[idx[k]][0]} ${pts[idx[k]][1]}`;
+      const s0 = WM.pt(...pts[idx[k]]);
+      let d = `M${s0.x} ${s0.y}`;
       for (let i = idx[k]; i < idx[k + 1]; i++) {
         const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
-        d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)} ${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)} ${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${p2[0]} ${p2[1]}`;
+        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+        if (!RL) { d += `C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${p2[0]} ${p2[1]}`; continue; }
+        // Con relieve, la curva se muestrea y cada punto se proyecta sobre el terreno.
+        const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 5));
+        for (let j = 1; j <= n; j++) {
+          const t = j / n, u = 1 - t, b = [0, 1].map(a => u * u * u * p1[a] + 3 * u * u * t * c1[a] + 3 * u * t * t * c2[a] + t * t * t * p2[a]);
+          const q = WM.pt(b[0], b[1]); d += `L${q.x} ${q.y}`;
+        }
       }
       out.push(d);
     }
     return out;
   };
-  /** Rectángulo que contiene la ruta hasta el destino. */
+  /** Rectángulo (en pantalla) que contiene la ruta hasta el destino. */
   WM.bbox = (route, dest) => {
     const R = WM.ROUTES[route], end = R.findIndex(p => p[2] === dest);
-    const pts = R.slice(0, end + 1), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const pts = R.slice(0, end + 1).map(p => WM.pt(p[0], p[1])), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   };
 
@@ -215,7 +244,7 @@
     trolls: [-6, -24, 'end'], highpass: [-16, -4, 'end'], carrock: [4, -20, 'middle'], beorn: [6, 30, 'middle'], elfpath: [0, -16, 'middle'],
     laketown: [-16, 10, 'end'], erebor: [-26, 0, 'end'], buckland: [12, -6, 'start'], bombadil: [-10, 32, 'end'],
     barrows: [12, 6, 'start'], tharbad: [14, 6, 'start'], helm: [-8, 26, 'end'], isengard: [-12, 4, 'end'], fangorn: [10, -12, 'start'], rauros: [-12, 2, 'end'], cienagas: [0, -14, 'middle'],
-    morannon: [10, 6, 'start'], baraddur: [18, -28, 'start'], osgiliath: [9, 26, 'start'], dolguldur: [12, -16, 'start'], pelargir: [12, 6, 'start'],
+    morannon: [10, 6, 'start'], baraddur: [18, -28, 'start'], osgiliath: [0, -14, 'middle'], dolguldur: [12, -16, 'start'], pelargir: [12, 6, 'start'],
     dolamroth: [-10, -12, 'end'], fornost: [-12, 4, 'end'], annuminas: [-14, 10, 'end'], michel: [-12, 22, 'end'], towers: [-14, -2, 'end'], havens: [0, -18, 'middle'],
   };
 
@@ -265,15 +294,16 @@
     labels += label(658, 845, 'Isen', 'lb-river', { rot: -32 });
     labels += label(1452, 236, 'Río Rápido', 'lb-river', { rot: 64 });
     labels += label(1432, 140, 'Lago Largo', 'lb-river', { anchor: 'start' });
-    labels += tower(1180, 428, 0.6) + tower(1470, 740, 1.1);
+    { const a = WM.pt(1180, 428), b = WM.pt(1470, 740); labels += tower(a.x, a.y, 0.6) + tower(b.x, b.y, 1.1); }
     labels += label(392, 198, 'Lago Evendim', 'lb-river', { anchor: 'middle' });
     labels += label(1112, 726, 'Emyn Muil', 'lb-minor', { anchor: 'end' });
     labels += label(470, 524, 'Bosque Viejo', 'lb-minor', { anchor: 'middle' });
-    labels += label(735, 470, 'Colinas del Viento', 'lb-minor', { anchor: 'start' });
+    labels += label(712, 445, 'Colinas del Viento', 'lb-minor', { anchor: 'start' });
     labels += label(612, 285, 'Colinas del Norte', 'lb-minor', { anchor: 'middle' });
     for (const p of places) {
       const [dx, dy, anchor] = WM.STOP_LABELS[p.key] || [0, 26, 'middle'];
-      labels += dot(p.x, p.y) + label(p.x + dx, p.y + dy, p.name, 'lb-stop', { anchor });
+      const q = WM.pt(p.x, p.y);
+      labels += dot(p.x, p.y) + text(f1(q.x + dx), f1(q.y + dy), p.name, 'lb-stop', { anchor });
     }
 
     const frame = `<rect class="frame" x="10" y="10" width="1580" height="1080"/><rect class="frame thin" x="22" y="22" width="1556" height="1056"/>`;
@@ -282,7 +312,7 @@
       <text class="lb-title" x="280" y="1008" text-anchor="middle">La Tierra Media</text>
       <text class="lb-sub" x="280" y="1040" text-anchor="middle">Los caminos que parten de la Comarca</text></g>`;
 
-    cache = `<svg class="wm" viewBox="0 0 ${WM.W} ${WM.H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wm-title">
+    cache = `<svg class="wm${RL ? ' tilt' : ''}" viewBox="0 0 ${WM.W} ${WM.H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wm-title">
       <title id="wm-title">Mapa de la Tierra Media con el recorrido del viaje del mes desde Hobbiton, en la Comarca.</title>
       <defs>
         <pattern id="wm-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="4" class="hatch"/></pattern>
@@ -290,10 +320,10 @@
         <radialGradient id="wm-glow"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".75"/><stop offset=".5" stop-color="#e2401a" stop-opacity=".28"/><stop offset="1" stop-color="#e2401a" stop-opacity="0"/></radialGradient>
         <clipPath id="wm-sea-clip"><path d="${sea}"/></clipPath>
       </defs>
-      <g class="wm-vec">
+      <g class="wm-vec"${RL ? ` transform="translate(0 ${RL.OY}) scale(1 ${RL.C})"` : ''}>
       <path class="gorgoroth" d="${smooth(GORGOROTH, true)}"/>
       <path class="sea" d="${sea}"/>
-      <g clip-path="url(#wm-sea-clip)"><rect width="${WM.W}" height="${WM.H}" fill="url(#wm-waves)"/>
+      <g clip-path="url(#wm-sea-clip)"><rect width="1600" height="1100" fill="url(#wm-waves)"/>
         <path class="coast-halo a" d="${coastLine}"/><path class="coast-halo b" d="${coastLine}"/><path class="coast-halo c" d="${coastLine}"/></g>
       <path class="coast" d="${coastLine}"/>
       ${RIVERS.map(r => `<path class="${r.cls}" d="${smooth(rough(r.pts, rnd, 4, 2), false)}"/>`).join('')}
@@ -306,9 +336,9 @@
       </g>
       <image class="wm-bg" href="${WM.BG}" x="0" y="0" width="${WM.W}" height="${WM.H}" preserveAspectRatio="none"/>
       <g class="labels">${labels}</g>
-      ${compass(1515, 215, 58)}
-      ${cartouche}
-      ${frame}
+      ${(c => compass(c.x, c.y, 58))(RL ? WM.pt(1515, 300) : { x: 1515, y: 215 })}
+      ${RL ? `<g transform="translate(0 ${f1(WM.H - 60 - 1064)})">${cartouche}</g>` : cartouche}
+      ${RL ? '' : frame}
       <g id="wm-dyn"></g>
     </svg>`;
     return cache;

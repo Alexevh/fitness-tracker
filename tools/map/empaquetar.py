@@ -15,16 +15,21 @@ src, dst = args[0], args[1]
 ancho = opt('--ancho', 2400)
 calidad = opt('--calidad', 80)
 
-im = Image.open(src).convert('RGB')
+src_im = Image.open(src)
+alpha = src_im.getchannel('A') if 'A' in src_im.getbands() else None   # el render inclinado trae fondo transparente
+im = src_im.convert('RGB')
 w, h = im.size
 # Tono: un poco menos saturado y apenas cálido, para que combine con los rótulos de carta antigua.
 im = ImageEnhance.Color(im).enhance(0.9)
 warm = Image.new('RGB', im.size, (255, 244, 222))
 im = ImageChops.multiply(im, warm)
-# Viñeta suave en los bordes.
-g = Image.radial_gradient('L').resize((w, h), Image.BICUBIC)          # 0 en el centro, 255 en las esquinas
-g = g.point(lambda v: 255 - int(max(0, v - 150) * 0.55))
-im = ImageChops.multiply(im, Image.merge('RGB', (g, g, g)))
+if alpha is None:
+    # Viñeta suave en los bordes (solo en el mapa plano; el inclinado ya tiene bordes propios).
+    g = Image.radial_gradient('L').resize((w, h), Image.BICUBIC)          # 0 en el centro, 255 en las esquinas
+    g = g.point(lambda v: 255 - int(max(0, v - 150) * 0.55))
+    im = ImageChops.multiply(im, Image.merge('RGB', (g, g, g)))
+else:
+    im.putalpha(alpha)
 if ancho and ancho != w:
     im = im.resize((ancho, round(h * ancho / w)), Image.LANCZOS)
 os.makedirs(os.path.dirname(dst) or '.', exist_ok=True)

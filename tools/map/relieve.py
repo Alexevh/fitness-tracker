@@ -26,7 +26,7 @@ OUT = arg('--out', 'relieve.png')
 RAPIDO = '--rapido' in argv
 S = float(arg('--escala', 1 if RAPIDO else 2))      # píxeles por unidad del dibujo
 SAMPLES = int(arg('--muestras', 16 if RAPIDO else 64))
-EXAG = float(arg('--exag', 0.55))                    # exageración vertical
+EXAG = float(arg('--exag', 0.85))                    # exageración vertical
 
 G = json.load(open(GEO, encoding='utf-8'))
 MW, MH = G['W'], G['H']
@@ -252,7 +252,7 @@ log('bosques, ríos y ciénagas')
 # Altura (unidades relativas; el mar queda plano en 0).
 rolling = (1 - np.abs(fbm(14, 4, 0.5) * 2 - 1)) ** 2
 base = 0.010 + inland * (0.05 * n_big ** 1.6 + 0.018 * rolling) + 0.006 * n_mid + 0.002 * n_fine
-hgt = base + mtn + hill + gorg * (0.02 + 0.035 * ridge2 * n_mid) + forest * (0.01 + 0.045 * canopy)
+hgt = base + mtn + hill + gorg * (0.02 + 0.035 * ridge2 * n_mid) + forest * (0.004 + 0.01 * canopy)
 hgt = hgt * sstep(0.0, 0.6, land * shore)
 hgt = np.where(lakes > 0, np.minimum(hgt, 0.003), hgt)
 hgt = hgt * (1 - riv * 0.9)
@@ -343,39 +343,173 @@ def to_image(name, arr, srgb_space=True):
 
 for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
 sc = bpy.context.scene
-WX, WY = MW / 100, MH / 100   # el mapa mide 16 × 11 unidades
+WX, WY = MW / 100, MH / 100   # el mapa mide 16 × 11 unidades de Blender (1 unidad = 100 del dibujo)
+def sample(a, px, py):
+    """Bilineal de un campo (píxeles) en posiciones de píxel."""
+    px = np.clip(px, 0, a.shape[1] - 1.001); py = np.clip(py, 0, a.shape[0] - 1.001)
+    x0 = px.astype(int); y0 = py.astype(int); fx = px - x0; fy = py - y0
+    return a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x0 + 1] * fx * (1 - fy) + a[y0 + 1, x0] * (1 - fx) * fy + a[y0 + 1, x0 + 1] * fx * fy
+zfield = hgt * EXAG
+
+# Terreno
 GX, GY = int(MW * min(S, 1.5)), int(MH * min(S, 1.5))
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=GX, y_subdivisions=GY, size=1, calc_uvs=True)
-ob = bpy.context.active_object
-me = ob.data
+ob = bpy.context.active_object; me = ob.data
 co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
 co[:, 0] *= WX; co[:, 1] *= WY
-px = np.clip((co[:, 0] / WX + 0.5) * W - 0.5, 0, W - 1.001); py = np.clip((0.5 - co[:, 1] / WY) * H - 0.5, 0, H - 1.001)
-x0 = px.astype(int); y0 = py.astype(int); fx = px - x0; fy = py - y0
-z = (hgt[y0, x0] * (1 - fx) * (1 - fy) + hgt[y0, x0 + 1] * fx * (1 - fy) + hgt[y0 + 1, x0] * (1 - fx) * fy + hgt[y0 + 1, x0 + 1] * fx * fy)
-co[:, 2] = z * EXAG
-me.vertices.foreach_set('co', co.ravel()); me.update()
-me.shade_smooth() if hasattr(me, 'shade_smooth') else None
+co[:, 2] = sample(zfield, (co[:, 0] / WX + 0.5) * W - 0.5, (0.5 - co[:, 1] / WY) * H - 0.5)
+me.vertices.foreach_set('co', co.ravel()); me.update(); me.shade_smooth()
 log(f'malla {len(me.vertices)} vértices')
 
-mat = bpy.data.materials.new('relieve'); mat.use_nodes = True
+def principled(name, color=None, rough=0.9):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    if color: b.inputs['Base Color'].default_value = (*color, 1)
+    b.inputs['Roughness'].default_value = rough; b.inputs['Specular IOR Level'].default_value = 0.2
+    return m, b
+mat, bsdf = principled('relieve', rough=0.92)
 nt = mat.node_tree; N = nt.nodes; L = nt.links
-bsdf = N['Principled BSDF']
 tex = N.new('ShaderNodeTexImage'); tex.image = to_image('albedo', col); tex.interpolation = 'Cubic'
 L.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
-bsdf.inputs['Roughness'].default_value = 0.92
-bsdf.inputs['Specular IOR Level'].default_value = 0.2
 lt = N.new('ShaderNodeTexImage'); lt.image = to_image('lava', lava, srgb_space=False)
 L.new(tex.outputs['Color'], bsdf.inputs['Emission Color'])
 L.new(lt.outputs['Color'], bsdf.inputs['Emission Strength'])
-ob.data.materials.append(mat)
+# Agua: más lisa (brillo del sol) y con oleaje suave.
+wt = N.new('ShaderNodeTexImage'); wt.image = to_image('agua', np.maximum(sea, np.maximum(lakes, riv)), srgb_space=False)
+rmap = N.new('ShaderNodeMapRange'); rmap.inputs['To Min'].default_value = 0.92; rmap.inputs['To Max'].default_value = 0.32
+L.new(wt.outputs['Color'], rmap.inputs['Value']); L.new(rmap.outputs['Result'], bsdf.inputs['Roughness'])
+wnz = N.new('ShaderNodeTexNoise'); wnz.inputs['Scale'].default_value = 420; wnz.inputs['Detail'].default_value = 3
+wmul = N.new('ShaderNodeMath'); wmul.operation = 'MULTIPLY'; L.new(wnz.outputs['Fac'], wmul.inputs[0]); L.new(wt.outputs['Color'], wmul.inputs[1])
+bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25; bump.inputs['Distance'].default_value = 0.002
+L.new(wmul.outputs[0], bump.inputs['Height']); L.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+me.materials.append(mat)
 
-cam_d = bpy.data.cameras.new('cam'); cam_d.type = 'ORTHO'; cam_d.ortho_scale = WX
-cam = bpy.data.objects.new('cam', cam_d); cam.location = (0, 0, 20); sc.collection.objects.link(cam); sc.camera = cam
-sun_d = bpy.data.lights.new('sol', 'SUN'); sun_d.energy = 3.6; sun_d.angle = math.radians(3)
-sun = bpy.data.objects.new('sol', sun_d); sun.rotation_euler = (math.radians(52), 0, math.radians(225)); sc.collection.objects.link(sun)
+# Árboles en 3D: conos (coníferas) y copas redondeadas, repartidos donde hay bosque.
+def lin(c): return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c)
+tree_mats = [principled('pino', lin((0.13, 0.24, 0.12)))[0], principled('roble', lin((0.22, 0.34, 0.15)))[0],
+             principled('roble claro', lin((0.33, 0.43, 0.18)))[0], principled('mallorn', lin((0.70, 0.60, 0.22)))[0],
+             principled('bosque negro', lin((0.10, 0.17, 0.11)))[0]]
+SP = float(arg('--arboles', 4.2))               # separación entre árboles (unidades del dibujo)
+gy0, gx0 = np.mgrid[0:MH:SP, 0:MW:SP * 0.87]
+gx0 = gx0 + (gy0 / SP % 2) * SP * 0.43
+tx = (gx0 + (rng.random(gx0.shape) - 0.5) * SP * 0.8).ravel(); ty = (gy0 + (rng.random(gy0.shape) - 0.5) * SP * 0.8).ravel()
+fv = sample(forest, tx * S, ty * S)
+keep = fv > 0.35 + rng.random(len(fv)) * 0.4
+tx, ty = tx[keep], ty[keep]; n_t = len(tx)
+tz = sample(zfield, tx * S, ty * S)
+mirk = (tx > 1100) & (ty < 490); lor = (tx > 970) & (tx < 1065) & (ty > 475) & (ty < 580)
+conif = mirk | (rng.random(n_t) < np.clip((300 - ty) / 400 + 0.15, 0.1, 0.8))
+size = 0.75 + rng.random(n_t) * 0.55
+def cone(k=6):
+    a = np.linspace(0, 2 * np.pi, k, endpoint=False)
+    v = [(0, 0, 0.012)] + [(math.cos(t) * 0.9, math.sin(t) * 0.9, 0.35) for t in a] + [(0, 0, 2.6)]
+    f = [(0, i % k + 1, (i + 1) % k + 1) for i in range(k)] + [(k + 1, (i + 1) % k + 1, i % k + 1) for i in range(k)] + [tuple(range(k, 0, -1))]
+    return np.array(v), f
+def blob(k=6):
+    a = np.linspace(0, 2 * np.pi, k, endpoint=False); rows = [(0.55, 0.75), (1.05, 1.0), (1.6, 0.8)]
+    v = [(0, 0, 0.3)]
+    for z_, r_ in rows: v += [(math.cos(t + z_) * r_, math.sin(t + z_) * r_, z_) for t in a]
+    v += [(0, 0, 2.0)]
+    f = [(0, 1 + (i + 1) % k, 1 + i) for i in range(k)]
+    for r in range(len(rows) - 1):
+        for i in range(k): f.append((1 + r * k + i, 1 + r * k + (i + 1) % k, 1 + (r + 1) * k + (i + 1) % k, 1 + (r + 1) * k + i))
+    top = len(v) - 1; f += [(1 + (len(rows) - 1) * k + i, 1 + (len(rows) - 1) * k + (i + 1) % k, top) for i in range(k)]
+    return np.array(v), f
+verts, faces, mats = [], [], []; off = 0
+R_T = 0.017                                     # radio de un árbol (unidades de Blender)
+for kind, sel in (('cone', conif), ('blob', ~conif)):
+    tv, tf = cone() if kind == 'cone' else blob()
+    idx = np.nonzero(sel)[0]
+    for i in idx:
+        s_ = size[i] * (1.3 if lor[i] else 1.0)
+        p = tv * np.array([R_T * s_, R_T * s_, R_T * s_ * (1.05 if kind == 'cone' else 0.85)])
+        p = p + np.array([tx[i] / 100 - WX / 2, WY / 2 - ty[i] / 100, tz[i]])
+        verts.append(p); faces.extend([tuple(j + off for j in f_) for f_ in tf]); off += len(tv)
+        m_ = 4 if mirk[i] else 3 if lor[i] else 0 if kind == 'cone' else (1 if rng.random() < 0.6 else 2)
+        mats.extend([m_] * len(tf))
+tm = bpy.data.meshes.new('arboles'); tm.from_pydata(np.concatenate(verts).tolist(), [], faces); tm.update()
+for m_ in tree_mats: tm.materials.append(m_)
+tm.polygons.foreach_set('material_index', np.array(mats, np.int32))
+sc.collection.objects.link(bpy.data.objects.new('arboles', tm))
+log(f'{n_t} árboles')
+
+# Canto del bloque (cara sur): capas de tierra bajo la costa y agua bajo el mar.
+SLAB = float(arg('--canto', 0.7))
+xs_ = np.arange(0, MW + 0.1, 2.0)
+ztop = sample(zfield, xs_ * S, np.full_like(xs_, H - 1.0))
+seaB = sample(sea, xs_ * S, np.full_like(xs_, H - 1.0)) > 0.5
+fv_, ff_, fm_ = [], [], []
+for i, x in enumerate(xs_):
+    X = x / 100 - WX / 2
+    fv_ += [(X, -WY / 2, ztop[i]), (X, -WY / 2, -SLAB)]
+    if i: ff_.append((2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i)); fm_.append(1 if seaB[i] and seaB[i - 1] else 0)
+fm = bpy.data.meshes.new('canto'); fm.from_pydata(fv_, [], ff_); fm.update()
+earth, eb = principled('tierra', rough=1.0)
+en, el = earth.node_tree.nodes, earth.node_tree.links
+tc = en.new('ShaderNodeTexCoord'); sep = en.new('ShaderNodeSeparateXYZ'); el.new(tc.outputs['Object'], sep.inputs[0])
+nz = en.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 18; el.new(tc.outputs['Object'], nz.inputs['Vector'])
+mr = en.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = -SLAB; mr.inputs['From Max'].default_value = 0.05
+el.new(sep.outputs['Z'], mr.inputs['Value'])
+add = en.new('ShaderNodeMath'); add.operation = 'ADD'; el.new(mr.outputs['Result'], add.inputs[0])
+mul = en.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.08; el.new(nz.outputs['Fac'], mul.inputs[0]); el.new(mul.outputs[0], add.inputs[1])
+ramp = en.new('ShaderNodeValToRGB'); el.new(add.outputs[0], ramp.inputs['Fac'])
+cr = ramp.color_ramp; cr.interpolation = 'CONSTANT'
+stops = [(0.0, (0.20, 0.17, 0.15)), (0.22, (0.30, 0.25, 0.20)), (0.42, (0.42, 0.33, 0.24)), (0.6, (0.36, 0.28, 0.20)), (0.78, (0.48, 0.38, 0.26)), (0.93, (0.30, 0.36, 0.18))]
+cr.elements[0].position, cr.elements[0].color = stops[0][0], (*lin(stops[0][1]), 1)
+cr.elements[1].position, cr.elements[1].color = stops[1][0], (*lin(stops[1][1]), 1)
+for p_, c_ in stops[2:]:
+    e_ = cr.elements.new(p_); e_.color = (*lin(c_), 1)
+el.new(ramp.outputs['Color'], eb.inputs['Base Color'])
+water, wb = principled('agua', rough=0.35)
+wn, wl = water.node_tree.nodes, water.node_tree.links
+tc2 = wn.new('ShaderNodeTexCoord'); sep2 = wn.new('ShaderNodeSeparateXYZ'); wl.new(tc2.outputs['Object'], sep2.inputs[0])
+mr2 = wn.new('ShaderNodeMapRange'); mr2.inputs['From Min'].default_value = -SLAB; mr2.inputs['From Max'].default_value = 0.0
+wl.new(sep2.outputs['Z'], mr2.inputs['Value'])
+ramp2 = wn.new('ShaderNodeValToRGB'); wl.new(mr2.outputs['Result'], ramp2.inputs['Fac'])
+ramp2.color_ramp.elements[0].color = (*lin((0.08, 0.16, 0.24)), 1); ramp2.color_ramp.elements[1].color = (*lin((0.24, 0.42, 0.52)), 1)
+wl.new(ramp2.outputs['Color'], wb.inputs['Base Color'])
+fm.materials.append(earth); fm.materials.append(water)
+fm.polygons.foreach_set('material_index', np.array(fm_, np.int32))
+sc.collection.objects.link(bpy.data.objects.new('canto', fm))
+
+# Sombra del bloque sobre un piso invisible.
+pm = bpy.data.meshes.new('piso'); pm.from_pydata([(-40, -40, -SLAB - 0.002), (40, -40, -SLAB - 0.002), (40, 40, -SLAB - 0.002), (-40, 40, -SLAB - 0.002)], [], [(0, 1, 2, 3)])
+piso = bpy.data.objects.new('piso', pm); sc.collection.objects.link(piso); piso.is_shadow_catcher = True
+
+# Cámara ortográfica inclinada (vista de maqueta) y proyección para el SVG.
+TILT = math.radians(float(arg('--inclinacion', 40)))
+C_, S_ = math.cos(TILT), math.sin(TILT)
+zmax = float(zfield.max()) + R_T * 3
+top_v = WY / 2 * C_ + zmax * S_ + 0.1
+bot_v = -WY / 2 * C_ - SLAB * S_ - 0.3
+cv = (top_v + bot_v) / 2
+up = np.array([0, C_, S_]); dirv = np.array([0, S_, -C_])
+cam_d = bpy.data.cameras.new('cam'); cam_d.type = 'ORTHO'; cam_d.ortho_scale = WX; cam_d.sensor_fit = 'HORIZONTAL'
+cam_d.clip_end = 200
+cam = bpy.data.objects.new('cam', cam_d); cam.location = tuple(cv * up - 40 * dirv); cam.rotation_euler = (TILT, 0, 0)
+sc.collection.objects.link(cam); sc.camera = cam
+RX = int(MW * S); RY = int(round((top_v - bot_v) * 100 * S))
+# Punto del dibujo (x, y) con altura z → pantalla: (x, y·C + OY − z·ZK), con 1600 unidades de ancho.
+proj = {'W': MW, 'H': round((top_v - bot_v) * 100, 2), 'C': round(C_, 5), 'OY': round(100 * top_v - (MH / 2) * C_, 3), 'ZK': round(100 * S_, 4)}
+# Grilla de alturas (suavizada) para que rótulos y rutas se apoyen sobre el terreno.
+zs = blur(zfield, 4 * S); step = 10
+gxs = np.arange(0, MW + 0.1, step); gys = np.arange(0, MH + 0.1, step)
+zg = sample(zs, (gxs[None, :] * S).repeat(len(gys), 0), (gys[:, None] * S).repeat(len(gxs), 1))
+zq = np.clip(np.round(zg / max(zg.max(), 1e-6) * 255), 0, 255).astype(np.uint8)
+import base64
+proj.update({'step': step, 'zw': len(gxs), 'zh': len(gys), 'zmax': round(float(zg.max()), 5), 'z': base64.b64encode(zq.tobytes()).decode()})
+RJS = arg('--proyeccion')
+if RJS:
+    with open(RJS, 'w', encoding='utf-8') as fh:
+        fh.write('/* Generado por tools/map/relieve.py: proyección de la cámara del relieve y alturas del terreno. No editar a mano. */\n')
+        fh.write('(function (root) {\n  const P = ' + json.dumps(proj) + ';\n  root.WM_RELIEF = P;\n'
+                 "  if (typeof module !== 'undefined' && module.exports) module.exports = P;\n})(typeof window !== 'undefined' ? window : globalThis);\n")
+    log(f'proyección → {RJS}')
+
+sun_d = bpy.data.lights.new('sol', 'SUN'); sun_d.energy = 3.8; sun_d.angle = math.radians(4)
+sun = bpy.data.objects.new('sol', sun_d); sun.rotation_euler = (math.radians(50), 0, math.radians(225)); sc.collection.objects.link(sun)
 world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
-bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.62, 0.68, 0.78, 1); bg.inputs['Strength'].default_value = 0.55
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.62, 0.68, 0.78, 1); bg.inputs['Strength'].default_value = 0.6
 
 sc.render.engine = 'CYCLES'
 try:
@@ -389,10 +523,11 @@ try:
         except Exception: pass
 except Exception as e: log(f'sin GPU: {e}')
 sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
-sc.render.resolution_x = W; sc.render.resolution_y = H; sc.render.resolution_percentage = 100
+sc.render.film_transparent = True
+sc.render.resolution_x = RX; sc.render.resolution_y = RY; sc.render.resolution_percentage = 100
 sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
-sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGB'; sc.render.image_settings.color_depth = '8'
+sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; sc.render.image_settings.color_depth = '8'
 sc.render.filepath = OUT
-log('render…')
+log(f'render {RX}×{RY}…')
 bpy.ops.render.render(write_still=True)
 log(f'listo → {OUT}')

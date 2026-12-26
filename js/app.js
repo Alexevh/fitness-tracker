@@ -1080,9 +1080,9 @@
     });
     const reached = new Set(m.reached.map(p => p.key));
     const end = m.stops[m.stops.length - 1].key;
-    const stops = m.stops.map(p => `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
-      <circle class="st-hit" cx="${p.x}" cy="${p.y}" r="22"/><circle class="st-dot" cx="${p.x}" cy="${p.y}" r="${p.key === end || p.key === 'hobbiton' ? 10 : 8}"/></g>`).join('');
-    const ep = W.PLACES[end];
+    const stops = m.stops.map(p => { const q = WM.pt(p.x, p.y); return `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
+      <circle class="st-hit" cx="${q.x}" cy="${q.y}" r="22"/><circle class="st-dot" cx="${q.x}" cy="${q.y}" r="${p.key === end || p.key === 'hobbiton' ? 10 : 8}"/></g>`; }).join('');
+    const ep = WM.pt(W.PLACES[end].x, W.PLACES[end].y);
     const embers = m.complete ? `<g class="embers${end === 'doom' ? '' : ' gold'}">${Array.from({ length: 12 }, (_, i) => `<circle cx="${ep.x - 20 + (i * 37) % 44}" cy="${ep.y - 50 + (i * 13) % 20}" r="${1.5 + (i % 3)}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
     const ring = `<g class="traveler" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"><circle class="tv-pulse" r="16"/><circle class="tv-ring" r="9"/><circle class="tv-shine" r="9"/></g>`;
     $('#wm-dyn').innerHTML = base + done + stops + embers + ring;

@@ -375,7 +375,7 @@ test('viaje: cambiar meta o factor no altera los meses anteriores y la meta se c
 
 test('mapa: SVG con todas las paradas, un tramo por parada e ilustraciones', () => {
   const svg = WM.svg(Object.entries(W.PLACES).map(([key, p]) => ({ key, ...p })));
-  assert.match(svg, /^<svg class="wm"/);
+  assert.match(svg, /^<svg class="wm[ "]/);
   for (const p of W.STOPS) assert.ok(svg.includes(p.name.replace('ô', 'ô')), p.name);
   assert.equal(WM.segments().length, W.STOPS.length - 1);
   for (const [rk, r] of Object.entries(W.ROUTES)) assert.deepEqual(WM.ROUTES[rk].filter(p => p[2]).map(p => p[2]), r.stops.map(s => s[0]), rk);

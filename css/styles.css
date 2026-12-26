@@ -595,3 +595,4 @@ dialog::backdrop { background: rgb(10 10 12 / .5) }
 .lbl-like { font-weight: 650; font-size: 15px }
 .rw-tag { justify-self: start; font-size: 12px; font-weight: 650; color: var(--muted, inherit); background: var(--surface2); border-radius: 999px; padding: 1px 8px }
 .wm.has-bg .wm-vec { display: none }
+.wm.tilt .lb-sea { letter-spacing: .28em; font-size: 22px }
