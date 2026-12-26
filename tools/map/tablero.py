@@ -36,7 +36,7 @@ RAPIDO = '--rapido' in argv
 RS = float(arg('--render', 0.8 if RAPIDO else 2.0))     # píxeles por unidad del mapa en el render
 SAMPLES = int(arg('--muestras', 24 if RAPIDO else 96))
 G = json.load(open(GEO, encoding='utf-8'))
-MW, MH = G['W'], G['H']                                   # 3200 × 2200 unidades
+MW, MH = G['W'], G['H']                                   # 4800 × 3300 unidades
 S = 1.0                                                   # campos: un píxel por unidad
 W, H = int(MW * S), int(MH * S)
 rng = np.random.default_rng(1954)
@@ -64,9 +64,8 @@ RIVERS = [  # puntos desde la naciente a la desembocadura, ancho al nacer y al f
 RANGES = [  # (puntos, semiancho, alto, nieve, oscura)
     ([(560, 60), (575, 220), (560, 420)], 55, 150, 0.0, 0),                                  # Ered Luin norte
     ([(470, 930), (490, 1060), (545, 1200)], 50, 130, 0.0, 0),                               # Ered Luin sur
-    ([(1965, 40), (1955, 230), (1928, 410)], 90, 300, 0.6, 0),                               # Nubladas norte
-    ([(1915, 590), (1925, 760), (1905, 880)], 85, 300, 0.6, 0),                              # Nubladas centro
-    ([(1880, 980), (1835, 1110), (1795, 1240), (1770, 1320)], 80, 270, 0.55, 0),             # Nubladas sur
+    ([(1965, 40), (1955, 230), (1928, 410), (1915, 590), (1925, 760), (1905, 880), (1880, 980), (1835, 1110), (1795, 1240), (1770, 1320)],
+     85, 290, 0.6, 0),                                                                        # Nubladas, de punta a punta
     ([(2060, 70), (2300, 50), (2550, 60), (2730, 95)], 55, 170, 0.35, 0),                    # Montañas Grises
     ([(1540, 1730), (1700, 1690), (1850, 1712), (2000, 1745), (2110, 1725), (2160, 1690)], 75, 260, 0.5, 0),  # Blancas
     ([(2600, 1440), (2800, 1422), (3000, 1418), (3200, 1428)], 60, 200, 0.0, 1),             # Ered Lithui
@@ -81,7 +80,7 @@ PLATEAUS = [  # meseta: (cx, cy, rx, ry, alto)
 ]
 FORESTS = [  # (cx, cy, rx, ry, tipo) — tipo: mixto, pino, oscuro, dorado, viejo
     (2550, 600, 250, 380, 'oscuro'), (2480, 900, 120, 110, 'oscuro'), (995, 905, 70, 55, 'viejo'), (1850, 1340, 75, 85, 'viejo'),
-    (2060, 1065, 72, 58, 'dorado'), (1660, 690, 85, 55, 'pino'), (1290, 880, 60, 40, 'mixto'), (780, 650, 110, 60, 'mixto'),
+    (2060, 1065, 105, 80, 'dorado'), (1660, 690, 85, 55, 'pino'), (1290, 880, 60, 40, 'mixto'), (780, 650, 110, 60, 'mixto'),
     (1500, 1150, 90, 70, 'mixto'), (2050, 1890, 120, 60, 'mixto'), (1150, 1640, 100, 70, 'mixto'), (900, 1450, 110, 80, 'pino'),
     (650, 1050, 70, 50, 'mixto'), (2350, 260, 140, 80, 'pino'), (3050, 600, 120, 160, 'pino'), (1600, 300, 120, 70, 'pino'),
 ]
@@ -92,6 +91,23 @@ DOOM = (2760, 1680)
 EREBOR = (2830, 125, 105, 260)
 FARMS = [('hobbiton', 14, 120), ('michel', 8, 90), ('bree', 10, 110), ('buckland', 6, 80), ('beorn', 6, 80),
          ('pelargir', 8, 110), ('minastirith', 10, 140), ('edoras', 8, 120), ('dolamroth', 6, 90), ('laketown', 0, 0)]
+
+# El diseño está escrito en un tablero de 3200 × 2200; se estira al tamaño de geo.json. Distancias y regiones crecen con E;
+# los anchos de cordilleras y colinas, con √E. Árboles, montañas y edificios conservan su tamaño, así hay más campo entre lugares.
+E = MW / 3200.0; Q = math.sqrt(E)
+def _e(pts): return [(x * E, y * E) for x, y in pts]
+COAST = _e(COAST); MORDOR = _e(MORDOR); DOOM = (DOOM[0] * E, DOOM[1] * E)
+LAKES = [(x * E, y * E, rx * E, ry * E, r) for x, y, rx, ry, r in LAKES]
+RIVERS = [(_e(pts), w0, w1) for pts, w0, w1 in RIVERS]
+RANGES = [(_e(pts), hw * Q, hh, sn, dk) for pts, hw, hh, sn, dk in RANGES]
+PASSES = [(x * E, y * E, r * Q) for x, y, r in PASSES]
+HILLS = [(_e(pts), hw * Q, hh) for pts, hw, hh in HILLS]
+PLATEAUS = [(cx * E, cy * E, rx * E, ry * E, hh) for cx, cy, rx, ry, hh in PLATEAUS]
+FORESTS = [(cx * E, cy * E, rx * E, ry * E, k) for cx, cy, rx, ry, k in FORESTS]
+DRY = [(cx * E, cy * E, rx * E, ry * E, k) for cx, cy, rx, ry, k in DRY]
+MARSH = tuple(v * E for v in MARSH)
+EREBOR = (EREBOR[0] * E, EREBOR[1] * E, EREBOR[2] * Q, EREBOR[3])
+FARMS = [(k, int(round(n * E)), rad * Q) for k, n, rad in FARMS]
 
 # ================================================================== utilidades numéricas
 def resize(a, h, w, oy=0.0, ox=0.0):
@@ -178,6 +194,7 @@ log('costa')
 
 # Caminos (rutas del viaje).
 road_lines = [catmull(np.array([[p[0], p[1]] for p in R], float), per=16) for R in G['routes'].values()]
+RPT = np.concatenate([resample(l, 6.0) for l in road_lines])
 road_d = dist_field(road_lines, 40) + (n_fine - 0.5) * 2.5
 road = np.clip(1 - (road_d - 4.0) / 2.5, 0, 1)
 
@@ -204,7 +221,7 @@ ex, ey, er, eh = EREBOR
 rr = np.hypot(gx_ - ex, gy_ - ey) / er
 massif = np.maximum(massif, np.clip(1 - rr, 0, 1) ** 1.2 * eh * (0.7 + 0.4 * ridged))
 snow_k = np.maximum(snow_k, sstep(0.55, 0.3, rr) * 0.8)
-rr = np.hypot(gx_ - DOOM[0], gy_ - DOOM[1]) / 120
+rr = np.hypot(gx_ - DOOM[0], gy_ - DOOM[1]) / (120 * Q)
 volc = np.clip(1 - rr, 0, 1) ** 1.15 * 175 - np.exp(-(rr / 0.11) ** 2) * 30
 hills = np.zeros((H, W), np.float32)
 for pts, hw, hh in HILLS:
@@ -265,7 +282,7 @@ for cx, cy, rx, ry, kind in FORESTS: forest = np.maximum(forest, blob(cx, cy, rx
 groves = sstep(0.62, 0.7, fbm(26, 3, 0.5)) * (1 - dry) * (1 - mordor)
 forest = np.clip(np.maximum(forest, groves), 0, 1) * land * (1 - sstep(25, 60, massif)) * (1 - lakes) * (1 - sstep(0.2, 0.6, riv))
 forest *= sstep(16, 30, road_d)
-cold = sstep(300, 120, gy_) * land
+cold = sstep(300 * E, 120 * E, gy_) * land
 marsh = sstep(0.3, 0.6, blob(*MARSH, 0, 0.6) + (n_mid - 0.5) * 0.6)
 pools = marsh * sstep(0.6, 0.66, n_fine)
 farm = np.zeros((H, W), np.float32); fence_segs = []
@@ -384,7 +401,7 @@ class NT:
         a = self.node('ShaderNodeAmbientOcclusion', samples=8); a.inputs['Distance'].default_value = dist; self.link(color, a.inputs['Color']); return a.outputs['AO']
 
 # ------------------------------------------------------------------ terreno
-GX, GY = int(MW), int(MH)
+GX, GY = int(MW / max(1.0, Q)), int(MH / max(1.0, Q))   # unos 9 millones de vértices
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=GX, y_subdivisions=GY, size=1, calc_uvs=True)
 ter = bpy.context.active_object; ter.name = 'terreno'; me = ter.data
 co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
@@ -657,6 +674,9 @@ for p, rad, hh, sn, dk in RANGE_PTS:
             # Con la cámara inclinada, una aguja al sur de un lugar sube en pantalla y lo tapa: se recorta su altura.
             for px_, py_ in PL.values():
                 if py_ < y and abs(x - px_) < h_ * 0.6 + 60: h_ = min(h_, y - py_ - 85)
+            # Lo mismo con los caminos: ninguna aguja tapa una ruta que pasa detrás.
+            mk_ = (RPT[:, 1] < y) & (np.abs(RPT[:, 0] - x) < h_ * 0.6 + 30) & (y - RPT[:, 1] < h_ + 40)
+            if mk_.any(): h_ = min(h_, float((y - RPT[mk_, 1]).min()) - 40)
             if h_ < 35: continue
             mx_.append(x); my_.append(y); mh_.append(h_); mw_.append(h_ * prng.uniform(0.75, 1.15) * (1.1 if dk else 1.0))
             msn.append(prng.uniform(0.62, 0.8) if sn and h_ > 100 else 2.0); mdk.append(float(dk))
@@ -962,7 +982,7 @@ gxs = np.arange(0, MW + 0.1, step); gys = np.arange(0, MH + 0.1, step)
 zg = sample(zs, gxs[None, :].repeat(len(gys), 0), gys[:, None].repeat(len(gxs), 1))
 zq = np.clip(np.round(zg / max(zg.max(), 1e-6) * 255), 0, 255).astype(np.uint8)
 proj.update({'step': step, 'zw': len(gxs), 'zh': len(gys), 'zmax': round(float(zg.max()), 5), 'z': base64.b64encode(zq.tobytes()).decode()})
-TILES = arg('--teselas', '4x2')
+TILES = arg('--teselas', '6x3')
 proj['tiles'] = {'cols': int(TILES.split('x')[0]), 'rows': int(TILES.split('x')[1]), 'src': 'css/images/mapa/tablero-{r}-{c}.webp'}
 RJS = arg('--proyeccion')
 if RJS:

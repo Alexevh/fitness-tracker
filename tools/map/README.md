@@ -2,7 +2,7 @@
 
 El mapa de la sección Viaje es un tablero isométrico de la Tierra Media, al estilo de los mapas de los juegos de estrategia.
 Se renderiza en Blender (Cycles) con una cámara ortográfica inclinada 45° y se publica en teselas WebP
-(`css/images/mapa/tablero-<fila>-<columna>.webp`). El tablero mide 3200 × 2200 unidades. A la escala normal, una casa
+(`css/images/mapa/tablero-<fila>-<columna>.webp`). El tablero mide 4800 × 3300 unidades. A la escala normal, una casa
 ocupa unos 50 px y un castillo entre 150 y 250 px. La app abre el mapa centrado en la ruta del mes y se recorre con zoom
 y arrastre.
 
@@ -38,19 +38,19 @@ Desde la raíz del repo:
 python tools/map/descargar.py
 node tools/map/exportar-geo.js tools/map/geo.json
 blender -b --factory-startup -P tools/map/tablero.py -- --out <tmp>/tablero.png --muestras 32 --proyeccion js/walkrelief.js
-python tools/map/empaquetar.py <tmp>/tablero.png css/images/mapa --teselas 4x2
+python tools/map/empaquetar.py <tmp>/tablero.png css/images/mapa --teselas 6x3
 ```
 
 - Las teselas y `js/walkrelief.js` van siempre juntos: regeneralos en el mismo paso y comitealos juntos.
-- El render completo (6400 px de ancho, 32 muestras con eliminación de ruido) tarda unos 30 minutos en una RTX 3060 con OptiX.
+- El render completo (9600 px de ancho, 32 muestras con eliminación de ruido) tarda alrededor de una hora en una RTX 3060 con OptiX.
 - `--rapido` hace una prueba a 0,8 px por unidad en unos 3 minutos. Si usás `--proyeccion`, apuntalo a otro archivo para no pisar el definitivo.
 - `--recorte x0,y0,x1,y1` renderiza solo una parte, en fracciones con y desde abajo. Sirve para revisar detalles a resolución final.
 - `--diagnostico` guarda campos intermedios (tierra, alturas, mesetas, bosques, caminos…) en escala de grises y termina sin renderizar.
 - Otras opciones: `--render` (píxeles por unidad, por defecto 2), `--inclinacion` (por defecto 45°), `--arboles` (separación
-  en el bosque), `--sol`, `--exposicion` y `--teselas` (grilla, por defecto `4x2`).
+  en el bosque), `--sol`, `--exposicion` y `--teselas` (grilla, por defecto `6x3`).
 
 Si cambiás lugares o rutas, volvé a correr los pasos. El diseño del relieve (costa, ríos, cordilleras, mesetas, bosques)
-está al principio de `tablero.py`.
+está al principio de `tablero.py`, escrito sobre un tablero de 3200 × 2200 y estirado al tamaño de `geo.json`: las distancias crecen y los árboles, montañas y edificios conservan su tamaño.
 
 ## Archivos
 

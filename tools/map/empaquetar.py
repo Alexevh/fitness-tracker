@@ -1,6 +1,6 @@
 """Convierte el render del tablero (tools/map/tablero.py) en las teselas WebP del mapa del Viaje.
 
-Uso: python tools/map/empaquetar.py <render.png> css/images/mapa [--teselas 4x2] [--calidad 78]
+Uso: python tools/map/empaquetar.py <render.png> css/images/mapa [--teselas 6x3] [--calidad 78]
 Escribe tablero-<fila>-<columna>.webp; la grilla tiene que coincidir con la que anotó tablero.py en js/walkrelief.js.
 Requiere Pillow.
 """
@@ -12,7 +12,7 @@ from PIL import Image, ImageEnhance
 args = sys.argv[1:]
 def opt(name, default): return type(default)(args[args.index(name) + 1]) if name in args else default
 src, dst = args[0], args[1]
-cols, rows = map(int, opt('--teselas', '4x2').split('x'))
+cols, rows = map(int, opt('--teselas', '6x3').split('x'))
 calidad = opt('--calidad', 78)
 
 src_im = Image.open(src).convert('RGBA')

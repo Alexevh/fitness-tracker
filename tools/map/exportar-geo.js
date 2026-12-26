@@ -9,7 +9,7 @@ const W = require(path.join(root, 'js', 'walk.js'));
 const WM = require(path.join(root, 'js', 'walkmap.js'));
 
 const out = {
-  W: 3200, H: 2200,
+  W: 4800, H: 3300,
   places: Object.entries(W.PLACES).map(([key, p]) => ({ key, name: p.name, x: p.x, y: p.y })),
   routes: WM.ROUTES,
 };
