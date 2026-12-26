@@ -1,11 +1,14 @@
 /* Mapa de la Tierra Media, dibujado por código como una carta antigua (SVG).
    Es un dibujo propio: ubica regiones y lugares según su geografía relativa, sin copiar mapas publicados.
+   Encima del dibujo va un relieve generado en Blender con la misma geografía (WM.BG); rótulos y rutas siguen en SVG.
    También contiene las ilustraciones de cada parada del viaje. */
 (function (root) {
   'use strict';
   const U = root.U || (typeof require !== 'undefined' ? require('./utils.js') : null);
   const WM = {};
   WM.W = 1600; WM.H = 1100;
+  /** Relieve renderizado en Blender a partir de esta misma geografía (tools/map). Mientras no carga se ve el dibujo vectorial. */
+  WM.BG = 'css/images/mapa/tierra-media.webp';
   const f1 = n => Math.round(n * 10) / 10;
 
   // ---------------------------------------------------------------- Geometría
@@ -135,6 +138,28 @@
     [[640, 900], [700, 890], [735, 920], [690, 940], [650, 930]], // bosques del sur de Gondor
   ];
   const GORGOROTH = [[1240, 700], [1400, 672], [1560, 672], [1585, 975], [1440, 990], [1270, 970], [1232, 830]];
+  const RANGES = [
+    { name: 'Ered Luin norte', pts: [[255, 40], [262, 120], [250, 200], [262, 268]], o: { hMin: 14, hMax: 24, step: 14 } },
+    { name: 'Ered Luin sur', pts: [[232, 385], [240, 450], [226, 520]], o: { hMin: 14, hMax: 22, step: 14 } },
+    { name: 'Montañas Nubladas', pts: [[965, 40], [958, 120], [948, 200], [940, 280], [930, 350], [925, 420], [912, 480], [900, 540], [890, 600], [878, 660], [870, 690]],
+      o: { rows: 2, spread: 9, hMin: 20, hMax: 36, step: 15, snow: 0.35 } },
+    { name: 'Montañas Grises', pts: [[1120, 40], [1200, 34], [1290, 42]], o: { hMin: 14, hMax: 22, step: 15 } },
+    { name: 'Montañas Blancas', pts: [[720, 895], [780, 885], [840, 870], [900, 857], [960, 849], [1020, 842], [1075, 845]], o: { rows: 2, spread: 7, hMin: 18, hMax: 32, step: 15, snow: 0.25 } },
+    { name: 'Ered Lithui', pts: [[1250, 690], [1320, 675], [1400, 665], [1480, 660], [1565, 668]], o: { hMin: 18, hMax: 30, step: 14 } },
+    { name: 'Ephel Dúath', pts: [[1240, 700], [1232, 760], [1222, 820], [1230, 880], [1250, 940], [1270, 975]], o: { hMin: 20, hMax: 34, step: 14 } },
+    { name: 'sur de Mordor', pts: [[1270, 975], [1350, 990], [1440, 995], [1530, 985], [1590, 975]], o: { hMin: 16, hMax: 26, step: 14 } },
+  ];
+  const HILLS = [
+    { name: 'Colinas del Viento', pts: [[688, 345], [696, 380], [690, 420], [700, 452]], step: 15 },
+    { name: 'Colinas del Norte', pts: [[560, 320], [610, 300], [660, 296]], step: 18 },
+    { name: 'Emyn Muil', pts: [[1128, 650], [1160, 660], [1180, 690], [1150, 705]], step: 13 },
+    { name: 'colinas de la Comarca', pts: [[300, 440], [340, 455], [380, 445]], step: 20 },
+  ];
+  const EXTRA_RIVERS = [[[1400, 92], [1404, 108], [1406, 122]], [[1416, 198], [1430, 240], [1446, 290], [1470, 340]]];
+  const LAKES = [[[372, 206], [392, 200], [414, 204], [418, 216], [398, 222], [376, 218]], [[1404, 120], [1416, 124], [1424, 158], [1422, 194], [1411, 200], [1403, 170]]];
+  /** Geografía del dibujo, también usada para generar el relieve en Blender (tools/map). */
+  WM.GEO = { W: 1600, H: 1100, COAST, RIVERS, FORESTS, GORGOROTH, RANGES, HILLS, EXTRA_RIVERS, LAKES,
+    PEAKS: [{ name: 'Erebor', x: 1400, y: 78, h: 44 }, { name: 'Monte del Destino', x: 1360, y: 822, h: 52 }], MARSH: { x: 1180, y: 615, w: 50, h: 40 } };
 
   /** Rutas: puntos por los que pasa cada una; el tercer valor marca una parada (clave de W.PLACES). */
   WM.ROUTES = {
@@ -202,20 +227,9 @@
     const sea = smooth(rough(COAST, rnd, 7, 3), false) + 'L0 1100L0 0Z';
     const coastLine = sea.replace(/L0 1100L0 0Z$/, '');
     let land = [];
-    land.push(...range([[255, 40], [262, 120], [250, 200], [262, 268]], rnd, { hMin: 14, hMax: 24, step: 14 })); // Ered Luin norte
-    land.push(...range([[232, 385], [240, 450], [226, 520]], rnd, { hMin: 14, hMax: 22, step: 14 })); // Ered Luin sur
-    land.push(...range([[965, 40], [958, 120], [948, 200], [940, 280], [930, 350], [925, 420], [912, 480], [900, 540], [890, 600], [878, 660], [870, 690]], rnd,
-      { rows: 2, spread: 9, hMin: 20, hMax: 36, step: 15, snow: 0.35 })); // Montañas Nubladas
-    land.push(...range([[1120, 40], [1200, 34], [1290, 42]], rnd, { hMin: 14, hMax: 22, step: 15 })); // Montañas Grises
-    land.push(...range([[720, 895], [780, 885], [840, 870], [900, 857], [960, 849], [1020, 842], [1075, 845]], rnd, { rows: 2, spread: 7, hMin: 18, hMax: 32, step: 15, snow: 0.25 })); // Montañas Blancas
-    land.push(...range([[1250, 690], [1320, 675], [1400, 665], [1480, 660], [1565, 668]], rnd, { hMin: 18, hMax: 30, step: 14 })); // Ered Lithui
-    land.push(...range([[1240, 700], [1232, 760], [1222, 820], [1230, 880], [1250, 940], [1270, 975]], rnd, { hMin: 20, hMax: 34, step: 14 })); // Ephel Dúath
-    land.push(...range([[1270, 975], [1350, 990], [1440, 995], [1530, 985], [1590, 975]], rnd, { hMin: 16, hMax: 26, step: 14 })); // sur de Mordor
+    for (const r of RANGES) land.push(...range(r.pts, rnd, r.o));
     land.push(mountain(1400, 78, 44, 30, true)); // Erebor
-    land.push(...hills([[688, 345], [696, 380], [690, 420], [700, 452]], rnd, 15)); // Colinas del Viento
-    land.push(...hills([[560, 320], [610, 300], [660, 296]], rnd, 18)); // Colinas del Norte
-    land.push(...hills([[1128, 650], [1160, 660], [1180, 690], [1150, 705]], rnd, 13)); // Emyn Muil
-    land.push(...hills([[300, 440], [340, 455], [380, 445]], rnd, 20)); // colinas de la Comarca
+    for (const h of HILLS) land.push(...hills(h.pts, rnd, h.step));
     for (const f of FORESTS) land.push(...forest(f, rnd));
     land.sort((a, b) => a.y - b.y);
 
@@ -276,6 +290,7 @@
         <radialGradient id="wm-glow"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".75"/><stop offset=".5" stop-color="#e2401a" stop-opacity=".28"/><stop offset="1" stop-color="#e2401a" stop-opacity="0"/></radialGradient>
         <clipPath id="wm-sea-clip"><path d="${sea}"/></clipPath>
       </defs>
+      <g class="wm-vec">
       <path class="gorgoroth" d="${smooth(GORGOROTH, true)}"/>
       <path class="sea" d="${sea}"/>
       <g clip-path="url(#wm-sea-clip)"><rect width="${WM.W}" height="${WM.H}" fill="url(#wm-waves)"/>
@@ -283,12 +298,13 @@
       <path class="coast" d="${coastLine}"/>
       ${RIVERS.map(r => `<path class="${r.cls}" d="${smooth(rough(r.pts, rnd, 4, 2), false)}"/>`).join('')}
       <path class="marsh" d="${marsh}"/>
-      <path class="rv" d="${smooth([[1400, 92], [1404, 108], [1406, 122]], false)}"/><path class="rv" d="${smooth([[1416, 198], [1430, 240], [1446, 290], [1470, 340]], false)}"/>
-      <path class="lake" d="${smooth([[372, 206], [392, 200], [414, 204], [418, 216], [398, 222], [376, 218]], true)}"/>
-      <path class="lake" d="${smooth([[1404, 120], [1416, 124], [1424, 158], [1422, 194], [1411, 200], [1403, 170]], true)}"/>
+      ${EXTRA_RIVERS.map(r => `<path class="rv" d="${smooth(r, false)}"/>`).join('')}
+      ${LAKES.map(l => `<path class="lake" d="${smooth(l, true)}"/>`).join('')}
       <path class="mt" d="M1062 242q3 -14 10 -16q7 3 10 16z"/><path class="mt-sh" d="M1072 226q7 3 10 16h-8z"/>
       ${land.map(x => x.s).join('')}
       ${doom}
+      </g>
+      <image class="wm-bg" href="${WM.BG}" x="0" y="0" width="${WM.W}" height="${WM.H}" preserveAspectRatio="none"/>
       <g class="labels">${labels}</g>
       ${compass(1515, 215, 58)}
       ${cartouche}

@@ -990,6 +990,9 @@
   function setupMap() {
     const box = $('#wm-box');
     box.innerHTML = WM.svg(allPlaces());
+    // Con el relieve cargado se oculta el dibujo vectorial de abajo (si la imagen falla, queda el dibujo).
+    const bg = box.querySelector('.wm-bg'), svgEl = box.querySelector('svg');
+    if (bg) { bg.addEventListener('load', () => svgEl.classList.add('has-bg')); bg.addEventListener('error', () => bg.remove()); }
     map.ready = true;
     const ptrs = new Map();
     let drag = null, moved = 0;
