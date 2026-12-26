@@ -1,13 +1,10 @@
-/* Mapa de la Tierra Media, dibujado por código como una carta antigua (SVG).
-   Es un dibujo propio: ubica regiones y lugares según su geografía relativa, sin copiar mapas publicados.
-   Encima del dibujo va un relieve generado en Blender con la misma geografía (WM.BG); rótulos y rutas siguen en SVG.
+/* Mapa de la Tierra Media del Viaje: un tablero isométrico renderizado en Blender (tools/map/tablero.py), en teselas,
+   con rótulos, rutas y paradas encima en SVG. Ubica regiones y lugares según su geografía relativa, sin copiar mapas publicados.
    También contiene las ilustraciones de cada parada del viaje. */
 (function (root) {
   'use strict';
   const U = root.U || (typeof require !== 'undefined' ? require('./utils.js') : null);
   const WM = {};
-  /** Relieve renderizado en Blender a partir de esta misma geografía (tools/map). Mientras no carga se ve el dibujo vectorial. */
-  WM.BG = 'css/images/mapa/tierra-media.webp';
   const f1 = n => Math.round(n * 10) / 10;
 
   // ---------------------------------------------------------------- Proyección
@@ -16,7 +13,9 @@
   // Sin ese archivo el mapa se ve de arriba, como el dibujo original.
   const RL = root.WM_RELIEF || (typeof require !== 'undefined' ? (() => { try { return require('./walkrelief.js'); } catch (e) { return null; } })() : null);
   WM.RELIEF = !!RL;
-  WM.W = 1600; WM.H = RL ? RL.H : 1100;
+  WM.W = RL ? RL.W : 3200; WM.H = RL ? RL.H : 2200;
+  /** Escala de rótulos, rutas y marcas: el tablero es grande y se mira de cerca. */
+  WM.K = 1.6;
   const ZG = RL ? Uint8Array.from(atob(RL.z), ch => ch.charCodeAt(0)) : null;
   function zAt(x, y) {
     const gx = Math.max(0, Math.min(RL.zw - 1.001, x / RL.step)), gy = Math.max(0, Math.min(RL.zh - 1.001, y / RL.step));
@@ -29,100 +28,12 @@
   /** Ángulo de un rótulo girado, tal como se ve con la inclinación. */
   const tiltRot = deg => RL ? f1(Math.atan2(Math.sin(deg * Math.PI / 180) * RL.C, Math.cos(deg * Math.PI / 180)) * 180 / Math.PI) : deg;
 
-  // ---------------------------------------------------------------- Geometría
-  /** Curva suave (Catmull-Rom → Bézier) que pasa por los puntos. */
-  function smooth(pts, closed) {
-    const n = pts.length, P = i => closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
-    let d = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
-    for (let i = 0; i < (closed ? n : n - 1); i++) {
-      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
-      d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)} ${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)} ${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])} ${f1(p2[1])}`;
-    }
-    return d + (closed ? 'Z' : '');
-  }
-  /** Agrega irregularidad de dibujo a mano: subdivide cada tramo y lo desplaza un poco. */
-  function rough(pts, rnd, amp, parts = 3) {
-    const out = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-      out.push(pts[i]);
-      for (let k = 1; k < parts; k++) {
-        const t = k / parts, o = (rnd() - 0.5) * 2 * amp;
-        out.push([x1 + dx * t - dy / len * o, y1 + dy * t + dx / len * o]);
-      }
-    }
-    out.push(pts[pts.length - 1]);
-    return out;
-  }
-  /** Puntos cada `step` unidades a lo largo de una poligonal. */
-  function along(pts, step) {
-    const out = [];
-    let carry = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], len = Math.hypot(x2 - x1, y2 - y1);
-      let d = carry;
-      while (d <= len) { const t = d / len; out.push({ x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t, nx: -(y2 - y1) / len, ny: (x2 - x1) / len }); d += step; }
-      carry = d - len;
-    }
-    return out;
-  }
-  function inPoly(x, y, poly) {
-    let c = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i], [xj, yj] = poly[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-    }
-    return c;
-  }
-
-  // ---------------------------------------------------------------- Dibujos
-  function mountain(x, y, h, w, snow) {
-    const px = x - w * 0.08, py = y - h;
-    let s = `<path class="mt" d="M${f1(x - w)} ${f1(y)}Q${f1(x - w * 0.55)} ${f1(y - h * 0.45)} ${f1(px)} ${f1(py)}Q${f1(x + w * 0.4)} ${f1(y - h * 0.55)} ${f1(x + w)} ${f1(y)}Z"/>`;
-    s += `<path class="mt-sh" d="M${f1(px)} ${f1(py)}Q${f1(x + w * 0.4)} ${f1(y - h * 0.55)} ${f1(x + w)} ${f1(y)}L${f1(x + w * 0.05)} ${f1(y)}Q${f1(x + w * 0.02)} ${f1(y - h * 0.5)} ${f1(px)} ${f1(py)}Z"/>`;
-    if (snow) s += `<path class="mt-snow" d="M${f1(px - w * 0.3)} ${f1(py + h * 0.3)}L${f1(px)} ${f1(py)}L${f1(px + w * 0.32)} ${f1(py + h * 0.28)}L${f1(px + w * 0.1)} ${f1(py + h * 0.22)}L${f1(px - w * 0.08)} ${f1(py + h * 0.32)}Z"/>`;
-    return { y, s };
-  }
-  /** Cordillera: picos a lo largo de una línea, en una o dos filas, ordenados para que los de adelante tapen a los de atrás. */
-  function range(pts, rnd, o = {}) {
-    const { step = 15, hMin = 18, hMax = 32, rows = 1, spread = 10, snow = 0 } = o;
-    const out = [];
-    for (let r = 0; r < rows; r++) {
-      const off = rows === 1 ? 0 : (r / (rows - 1) - 0.5) * 2 * spread;
-      for (const p of along(pts, step)) {
-        const h = hMin + rnd() * (hMax - hMin), j = (rnd() - 0.5) * 6;
-        out.push(mountain(p.x + p.nx * (off + j) + (r % 2) * step * 0.5 * -p.ny, p.y + p.ny * (off + j), h, h * (0.62 + rnd() * 0.18), rnd() < snow));
-      }
-    }
-    return out;
-  }
-  function hills(pts, rnd, step = 16) {
-    return along(pts, step).map(p => {
-      const w = 9 + rnd() * 5, x = p.x + (rnd() - 0.5) * 8, y = p.y + (rnd() - 0.5) * 8;
-      return { y, s: `<path class="hill" d="M${f1(x - w)} ${f1(y)}Q${f1(x)} ${f1(y - w * 1.1)} ${f1(x + w)} ${f1(y)}M${f1(x - w * 0.2)} ${f1(y - w * 0.55)}q${f1(w * 0.5)} ${f1(w * 0.1)} ${f1(w * 0.7)} ${f1(w * 0.5)}"/>` };
-    });
-  }
-  /** Bosque: árboles repartidos dentro de un polígono. */
-  function forest(poly, rnd, step = 13, rMin = 4.5, rMax = 6.5) {
-    const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
-    const out = [];
-    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step * 0.8) {
-      for (let x = Math.min(...xs); x <= Math.max(...xs); x += step) {
-        const px = x + (rnd() - 0.5) * step * 0.8 + ((y / step) % 2) * step * 0.4, py = y + (rnd() - 0.5) * step * 0.6;
-        if (!inPoly(px, py, poly)) continue;
-        const r = rMin + rnd() * (rMax - rMin);
-        out.push({ y: py, s: `<path class="tr" d="M${f1(px)} ${f1(py + r * 1.6)}V${f1(py + r * 0.4)}"/><circle class="tr" cx="${f1(px)}" cy="${f1(py)}" r="${f1(r)}"/>` });
-      }
-    }
-    return out;
-  }
+  // ---------------------------------------------------------------- Rótulos
   /** Rótulo en coordenadas de pantalla. */
   const text = (x, y, t, cls, o = {}) =>
     `<text class="${cls}" x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.rot ? ` transform="rotate(${o.rot} ${x} ${y})"` : ''}>${U.esc(t)}</text>`;
   /** Rótulo ubicado en un punto del dibujo. */
   const label = (x, y, txt, cls, o = {}) => { const q = WM.pt(x, y); return text(q.x, q.y, txt, cls, o.rot ? { ...o, rot: tiltRot(o.rot) } : o); };
-  const dot = (x, y) => { const q = WM.pt(x, y); return `<circle class="pl" cx="${q.x}" cy="${q.y}" r="4"/>`; };
-  const tower = (x, y, s = 1) => `<path class="tw" d="M${x - 5 * s} ${y}L${x - 3.5 * s} ${y - 20 * s}L${x - 6 * s} ${y - 22 * s}L${x - 6 * s} ${y - 27 * s}L${x - 3 * s} ${y - 27 * s}L${x - 3 * s} ${y - 24 * s}L${x - 1 * s} ${y - 24 * s}L${x - 1 * s} ${y - 27 * s}L${x + 1 * s} ${y - 27 * s}L${x + 1 * s} ${y - 24 * s}L${x + 3 * s} ${y - 24 * s}L${x + 3 * s} ${y - 27 * s}L${x + 6 * s} ${y - 27 * s}L${x + 6 * s} ${y - 22 * s}L${x + 3.5 * s} ${y - 20 * s}L${x + 5 * s} ${y}Z"/>`;
 
   function compass(cx, cy, r) {
     let s = `<g class="compass"><circle cx="${cx}" cy="${cy}" r="${r}" class="c-ring"/><circle cx="${cx}" cy="${cy}" r="${r * 0.86}" class="c-ring thin"/>`;
@@ -137,72 +48,27 @@
     return s + `<circle cx="${cx}" cy="${cy}" r="${r * 0.08}" class="c-hub"/><text class="lb-compass" x="${cx}" y="${cy - r * 1.28}" text-anchor="middle">N</text></g>`;
   }
 
-  // ---------------------------------------------------------------- Geografía (coordenadas del dibujo, 1600 × 1100)
-  const COAST = [[175, 0], [190, 70], [168, 140], [195, 210], [220, 275], [262, 305], [305, 318], [330, 330], [300, 342], [255, 350], [214, 365], [190, 420],
-    [200, 480], [214, 540], [232, 610], [250, 680], [276, 750], [310, 805], [360, 855], [430, 885], [500, 905], [570, 930], [640, 965], [700, 995], [760, 1010],
-    [830, 1012], [890, 992], [950, 965], [1010, 980], [1060, 1025], [1100, 1070], [1130, 1100]];
-  const RIVERS = [
-    { cls: 'rv big', pts: [[1085, 30], [1070, 150], [1078, 270], [1066, 390], [1072, 470], [1090, 560], [1110, 640], [1125, 700], [1140, 760], [1158, 812], [1150, 870], [1120, 930], [1090, 985], [1060, 1025]] }, // Anduin
-    { cls: 'rv', pts: [[400, 222], [420, 330], [432, 420], [440, 500], [420, 600], [380, 700], [300, 800]] }, // Brandivino
-    { cls: 'rv', pts: [[880, 330], [840, 420], [780, 500], [700, 580], [600, 660], [500, 740], [430, 820], [372, 860]] }, // Fontegrís
-    { cls: 'rv', pts: [[868, 705], [820, 745], [760, 790], [690, 830], [620, 880], [575, 930]] }, // Isen
-    { cls: 'rv', pts: [[935, 700], [985, 740], [1050, 770], [1110, 792], [1150, 802]] }, // Entaguas
-    { cls: 'rv thin', pts: [[930, 318], [905, 345], [888, 372], [860, 380]] }, // Bruinen
-  ];
-  const FORESTS = [
-    [[1110, 90], [1240, 70], [1350, 95], [1372, 200], [1345, 330], [1320, 450], [1230, 482], [1140, 462], [1115, 340], [1120, 200]], // Bosque Negro
-    [[975, 490], [1030, 478], [1062, 505], [1056, 560], [1010, 576], [975, 550]], // Lothlórien
-    [[895, 625], [945, 612], [975, 645], [965, 695], [920, 708], [893, 685]], // Fangorn
-    [[450, 420], [500, 410], [526, 440], [506, 482], [460, 486], [445, 455]], // Bosque Viejo
-    [[575, 382], [612, 376], [622, 404], [590, 412]], // Bosque de Chet
-    [[815, 338], [858, 332], [868, 362], [828, 372]], // Landas de los Trolls
-    [[640, 900], [700, 890], [735, 920], [690, 940], [650, 930]], // bosques del sur de Gondor
-  ];
-  const GORGOROTH = [[1240, 700], [1400, 672], [1560, 672], [1585, 975], [1440, 990], [1270, 970], [1232, 830]];
-  const RANGES = [
-    { name: 'Ered Luin norte', pts: [[255, 40], [262, 120], [250, 200], [262, 268]], o: { hMin: 14, hMax: 24, step: 14 } },
-    { name: 'Ered Luin sur', pts: [[232, 385], [240, 450], [226, 520]], o: { hMin: 14, hMax: 22, step: 14 } },
-    { name: 'Montañas Nubladas', pts: [[965, 40], [958, 120], [948, 200], [940, 280], [930, 350], [925, 420], [912, 480], [900, 540], [890, 600], [878, 660], [870, 690]],
-      o: { rows: 2, spread: 9, hMin: 20, hMax: 36, step: 15, snow: 0.35 } },
-    { name: 'Montañas Grises', pts: [[1120, 40], [1200, 34], [1290, 42]], o: { hMin: 14, hMax: 22, step: 15 } },
-    { name: 'Montañas Blancas', pts: [[720, 895], [780, 885], [840, 870], [900, 857], [960, 849], [1020, 842], [1075, 845]], o: { rows: 2, spread: 7, hMin: 18, hMax: 32, step: 15, snow: 0.25 } },
-    { name: 'Ered Lithui', pts: [[1250, 690], [1320, 675], [1400, 665], [1480, 660], [1565, 668]], o: { hMin: 18, hMax: 30, step: 14 } },
-    { name: 'Ephel Dúath', pts: [[1240, 700], [1232, 760], [1222, 820], [1230, 880], [1250, 940], [1270, 975]], o: { hMin: 20, hMax: 34, step: 14 } },
-    { name: 'sur de Mordor', pts: [[1270, 975], [1350, 990], [1440, 995], [1530, 985], [1590, 975]], o: { hMin: 16, hMax: 26, step: 14 } },
-  ];
-  const HILLS = [
-    { name: 'Colinas del Viento', pts: [[688, 345], [696, 380], [690, 420], [700, 452]], step: 15 },
-    { name: 'Colinas del Norte', pts: [[560, 320], [610, 300], [660, 296]], step: 18 },
-    { name: 'Emyn Muil', pts: [[1128, 650], [1160, 660], [1180, 690], [1150, 705]], step: 13 },
-    { name: 'colinas de la Comarca', pts: [[300, 440], [340, 455], [380, 445]], step: 20 },
-  ];
-  const EXTRA_RIVERS = [[[1400, 92], [1404, 108], [1406, 122]], [[1416, 198], [1430, 240], [1446, 290], [1470, 340]]];
-  const LAKES = [[[372, 206], [392, 200], [414, 204], [418, 216], [398, 222], [376, 218]], [[1404, 120], [1416, 124], [1424, 158], [1422, 194], [1411, 200], [1403, 170]]];
-  /** Geografía del dibujo, también usada para generar el relieve en Blender (tools/map). */
-  WM.GEO = { W: 1600, H: 1100, COAST, RIVERS, FORESTS, GORGOROTH, RANGES, HILLS, EXTRA_RIVERS, LAKES,
-    PEAKS: [{ name: 'Erebor', x: 1400, y: 78, h: 44 }, { name: 'Monte del Destino', x: 1360, y: 822, h: 52 }], MARSH: { x: 1180, y: 615, w: 50, h: 40 } };
-
   /** Rutas: puntos por los que pasa cada una; el tercer valor marca una parada (clave de W.PLACES). */
   WM.ROUTES = {
-    ring: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [630, 405], [700, 400, 'amonsul'], [780, 393], [850, 385], [900, 370, 'rivendell'],
-      [904, 410], [915, 460, 'caradhras'], [898, 486], [882, 505, 'moria'], [935, 503], [975, 512], [1010, 525, 'lorien'], [1045, 585], [1035, 655], [995, 725],
-      [955, 790, 'edoras'], [1015, 808], [1060, 815], [1105, 815, 'minastirith'], [1160, 806], [1205, 812], [1235, 815, 'cirithungol'], [1290, 832], [1360, 820, 'doom']],
-    erebor: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [630, 402], [705, 385], [780, 362], [840, 352, 'trolls'], [875, 360], [900, 370, 'rivendell'],
-      [922, 322], [938, 282], [948, 255, 'highpass'], [992, 240], [1035, 238], [1072, 235, 'carrock'], [1100, 262, 'beorn'], [1125, 252], [1180, 236], [1240, 228, 'elfpath'],
-      [1320, 214], [1380, 196], [1414, 164, 'laketown'], [1410, 128], [1400, 88, 'erebor']],
-    north: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [568, 360], [560, 300, 'fornost'], [500, 262], [440, 238], [400, 224, 'annuminas']],
-    west: [[330, 400, 'hobbiton'], [312, 418], [292, 430, 'michel'], [272, 410], [262, 376, 'towers'], [272, 345], [292, 322, 'havens']],
-    oldforest: [[330, 400, 'hobbiton'], [370, 408], [412, 404], [452, 398, 'buckland'], [470, 420], [480, 440], [490, 455, 'bombadil'], [505, 472], [528, 492, 'barrows']],
-    rohan: [[330, 400, 'hobbiton'], [400, 418], [470, 428], [520, 420], [560, 420, 'bree'], [590, 480], [622, 555], [650, 620, 'tharbad'], [720, 668], [790, 726],
-      [845, 784, 'helm'], [872, 742], [870, 706, 'isengard'], [882, 688], [898, 672, 'fangorn']],
+    ring: [[700, 820, 'hobbiton'], [820, 850], [960, 862], [1080, 852], [1200, 850, 'bree'], [1320, 822], [1430, 800, 'amonsul'], [1580, 780], [1700, 758], [1820, 740, 'rivendell'],
+      [1838, 830], [1880, 930, 'caradhras'], [1840, 990], [1790, 1030, 'moria'], [1880, 1042], [1980, 1050], [2060, 1060, 'lorien'], [2110, 1170], [2080, 1320], [2000, 1460],
+      [1880, 1590, 'edoras'], [2000, 1628], [2100, 1648], [2200, 1650, 'minastirith'], [2320, 1640], [2440, 1652], [2560, 1670, 'cirithungol'], [2650, 1690], [2760, 1680, 'doom']],
+    erebor: [[700, 820, 'hobbiton'], [820, 850], [960, 862], [1080, 852], [1200, 850, 'bree'], [1300, 812], [1420, 772], [1540, 726], [1640, 700, 'trolls'], [1740, 716], [1820, 740, 'rivendell'],
+      [1850, 640], [1882, 560], [1900, 500, 'highpass'], [2000, 470], [2080, 464], [2140, 460, 'carrock'], [2230, 540, 'beorn'], [2300, 510], [2400, 470], [2500, 440, 'elfpath'],
+      [2650, 410], [2760, 380], [2850, 330, 'laketown'], [2852, 250], [2830, 170, 'erebor']],
+    north: [[700, 820, 'hobbiton'], [820, 850], [960, 862], [1080, 852], [1200, 850, 'bree'], [1206, 750], [1172, 660], [1150, 580, 'fornost'], [1020, 520], [900, 470], [800, 430, 'annuminas']],
+    west: [[700, 820, 'hobbiton'], [622, 862], [560, 900, 'michel'], [500, 842], [470, 760, 'towers'], [490, 680], [530, 600, 'havens']],
+    oldforest: [[700, 820, 'hobbiton'], [780, 815], [850, 806], [920, 800, 'buckland'], [962, 862], [1000, 930, 'bombadil'], [1050, 975], [1110, 1010, 'barrows']],
+    rohan: [[700, 820, 'hobbiton'], [820, 850], [960, 862], [1080, 852], [1200, 850, 'bree'], [1232, 960], [1280, 1110], [1330, 1250, 'tharbad'], [1440, 1330], [1560, 1420],
+      [1640, 1580, 'helm'], [1680, 1500], [1700, 1420, 'isengard'], [1760, 1372], [1820, 1330, 'fangorn']],
   };
   // Rutas que siguen el camino del Anillo hasta Lothlórien o Minas Tirith y después se separan.
   const ringTo = key => WM.ROUTES.ring.slice(0, WM.ROUTES.ring.findIndex(p => p[2] === key) + 1);
-  WM.ROUTES.river = [...ringTo('lorien'), [1060, 560], [1095, 610], [1115, 660], [1125, 700, 'rauros'], [1160, 680], [1190, 650], [1210, 620, 'cienagas'],
-    [1230, 660], [1244, 700, 'morannon'], [1300, 722], [1385, 736], [1470, 740, 'baraddur']];
-  WM.ROUTES.osgiliath = [...ringTo('lorien'), [1060, 560], [1095, 610], [1115, 660], [1125, 700, 'rauros'], [1138, 752], [1157, 808, 'osgiliath']];
-  WM.ROUTES.dolguldur = [...ringTo('lorien'), [1045, 500], [1075, 474], [1125, 448], [1180, 428, 'dolguldur']];
-  WM.ROUTES.gondor = [...ringTo('minastirith'), [1122, 870], [1112, 945, 'pelargir'], [1040, 950], [960, 948], [890, 975], [838, 996, 'dolamroth']];
+  WM.ROUTES.river = [...ringTo('lorien'), [2140, 1150], [2200, 1250], [2240, 1320], [2260, 1380, 'rauros'], [2330, 1330], [2400, 1280], [2440, 1230, 'cienagas'],
+    [2510, 1330], [2585, 1435, 'morannon'], [2700, 1470], [2850, 1482], [2980, 1480, 'baraddur']];
+  WM.ROUTES.osgiliath = [...ringTo('lorien'), [2140, 1150], [2200, 1250], [2240, 1320], [2260, 1380, 'rauros'], [2290, 1480], [2322, 1560], [2340, 1610, 'osgiliath']];
+  WM.ROUTES.dolguldur = [...ringTo('lorien'), [2140, 1000], [2230, 940], [2300, 900], [2380, 870, 'dolguldur']];
+  WM.ROUTES.gondor = [...ringTo('minastirith'), [2232, 1760], [2240, 1920, 'pelargir'], [2100, 1950], [1940, 1962], [1780, 1990], [1640, 2000, 'dolamroth']];
   /** Un trazado por tramo entre paradas consecutivas de una ruta, hasta el destino (para dibujar el avance tramo por tramo). */
   WM.segments = (route = 'ring', dest) => {
     const R = WM.ROUTES[route];
@@ -239,106 +105,74 @@
 
   /** Rótulos de las paradas: posición y alineación relativas al punto. */
   WM.STOP_LABELS = {
-    hobbiton: [0, 30, 'middle'], bree: [0, 30, 'middle'], amonsul: [0, -26, 'middle'], rivendell: [16, 10, 'start'], caradhras: [24, 4, 'start'],
-    moria: [-14, -8, 'end'], lorien: [58, -2, 'start'], edoras: [-14, -6, 'end'], minastirith: [-12, -18, 'end'], cirithungol: [-12, 40, 'end'], doom: [0, 42, 'middle'],
-    trolls: [-6, -24, 'end'], highpass: [-16, -4, 'end'], carrock: [4, -20, 'middle'], beorn: [6, 30, 'middle'], elfpath: [0, -16, 'middle'],
-    laketown: [-16, 10, 'end'], erebor: [-26, 0, 'end'], buckland: [12, -6, 'start'], bombadil: [-10, 32, 'end'],
-    barrows: [12, 6, 'start'], tharbad: [14, 6, 'start'], helm: [-8, 26, 'end'], isengard: [-12, 4, 'end'], fangorn: [10, -12, 'start'], rauros: [-12, 2, 'end'], cienagas: [0, -14, 'middle'],
-    morannon: [10, 6, 'start'], baraddur: [18, -28, 'start'], osgiliath: [0, -14, 'middle'], dolguldur: [12, -16, 'start'], pelargir: [12, 6, 'start'],
-    dolamroth: [-10, -12, 'end'], fornost: [-12, 4, 'end'], annuminas: [-14, 10, 'end'], michel: [-12, 22, 'end'], towers: [-14, -2, 'end'], havens: [0, -18, 'middle'],
+    hobbiton: [0, 34, 'middle'], bree: [0, 34, 'middle'], amonsul: [-16, 4, 'end'], rivendell: [18, 8, 'start'], caradhras: [22, 4, 'start'],
+    moria: [-18, -6, 'end'], lorien: [20, 30, 'start'], edoras: [-18, -8, 'end'], minastirith: [-16, 26, 'end'], cirithungol: [16, 30, 'start'], doom: [0, 40, 'middle'],
+    trolls: [0, -22, 'middle'], highpass: [-18, -4, 'end'], carrock: [0, -22, 'middle'], beorn: [8, 32, 'middle'], elfpath: [0, 34, 'middle'],
+    laketown: [-18, 10, 'end'], erebor: [-26, 4, 'end'], buckland: [14, -12, 'start'], bombadil: [-16, 22, 'end'],
+    barrows: [0, 36, 'middle'], tharbad: [16, 8, 'start'], helm: [-14, 24, 'end'], isengard: [-16, 6, 'end'], fangorn: [16, -12, 'start'], rauros: [-16, 4, 'end'], cienagas: [0, -18, 'middle'],
+    morannon: [-16, -14, 'end'], baraddur: [20, -26, 'start'], osgiliath: [12, -16, 'start'], dolguldur: [16, -14, 'start'], pelargir: [16, 8, 'start'],
+    dolamroth: [0, 36, 'middle'], fornost: [-16, 6, 'end'], annuminas: [0, 36, 'middle'], michel: [-16, 22, 'end'], towers: [-16, -2, 'end'], havens: [16, -10, 'start'],
   };
 
   // ---------------------------------------------------------------- Mapa completo
   let cache = null;
+  /** Imagen del tablero (tools/map), en teselas (filas × columnas) que cubren el mapa. Sin walkrelief.js queda el papel. */
+  function background() {
+    const T = RL && RL.tiles;
+    if (!T) return '';
+    const tw = WM.W / T.cols, th = WM.H / T.rows;
+    let s = '';
+    for (let r = 0; r < T.rows; r++) for (let c = 0; c < T.cols; c++) {
+      s += `<image class="wm-bg" href="${T.src.replace('{r}', r).replace('{c}', c)}" x="${f1(c * tw)}" y="${f1(r * th)}" width="${f1(tw + 0.8)}" height="${f1(th + 0.8)}" preserveAspectRatio="none"/>`;
+    }
+    return s;
+  }
   WM.svg = (places) => {
     if (cache) return cache;
-    const rnd = U.rng(31415);
-    const sea = smooth(rough(COAST, rnd, 7, 3), false) + 'L0 1100L0 0Z';
-    const coastLine = sea.replace(/L0 1100L0 0Z$/, '');
-    let land = [];
-    for (const r of RANGES) land.push(...range(r.pts, rnd, r.o));
-    land.push(mountain(1400, 78, 44, 30, true)); // Erebor
-    for (const h of HILLS) land.push(...hills(h.pts, rnd, h.step));
-    for (const f of FORESTS) land.push(...forest(f, rnd));
-    land.sort((a, b) => a.y - b.y);
-
-    // Juncos en las Ciénagas de los Muertos.
-    let marsh = '';
-    for (let i = 0; i < 26; i++) {
-      const x = 1180 + rnd() * 50, y = 615 + rnd() * 40;
-      marsh += `M${f1(x - 4)} ${f1(y)}h8M${f1(x)} ${f1(y)}v-5M${f1(x - 2.5)} ${f1(y)}l-1.5 -4M${f1(x + 2.5)} ${f1(y)}l1.5 -4`;
-    }
-    // Monte del Destino: volcán más grande, con resplandor y humo.
-    const doom = `<g class="doom"><circle cx="1360" cy="800" r="46" fill="url(#wm-glow)"/>${mountain(1360, 822, 52, 40).s}
-      <path class="lava" d="M1352 771q4 14 -2 28M1360 770q-2 18 6 34"/><path class="smoke" d="M1354 765c-10 -16 8 -22 -2 -40c-6 -12 6 -20 2 -32M1362 766c8 -14 -4 -22 8 -38"/></g>`;
-
     let labels = '';
-    labels += label(560, 250, 'ERIADOR', 'lb-region');
-    labels += label(228, 455, 'LINDON', 'lb-region sm', { rot: -82 });
-    labels += label(345, 372, 'La Comarca', 'lb-area');
-    labels += label(1232, 545, 'RHOVANION', 'lb-region');
-    labels += label(1240, 320, 'Bosque Negro', 'lb-area');
-    labels += label(470, 800, 'ROHAN', 'lb-region');
-    labels += label(895, 932, 'GONDOR', 'lb-region');
-    labels += label(1320, 935, 'MORDOR', 'lb-region dark');
-    labels += label(1000, 250, 'Montañas Nubladas', 'lb-range', { rot: -84 });
-    labels += label(720, 912, 'Montañas Blancas', 'lb-range');
-    labels += label(1400, 640, 'Ered Lithui', 'lb-range');
-    labels += label(1196, 900, 'Ephel Dúath', 'lb-range', { rot: -78 });
-    labels += label(258, 150, 'Ered Luin', 'lb-range', { rot: -86 });
-    labels += label(92, 600, 'BELEGAER · EL GRAN MAR', 'lb-sea', { rot: -90 });
-    labels += label(860, 1062, 'Bahía de Belfalas', 'lb-sea sm');
-    labels += label(1103, 610, 'Anduin', 'lb-river', { rot: 72 });
-    labels += label(452, 560, 'Brandivino', 'lb-river', { rot: 78 });
-    labels += label(548, 712, 'Fontegrís', 'lb-river', { rot: -38 });
-    labels += label(658, 845, 'Isen', 'lb-river', { rot: -32 });
-    labels += label(1452, 236, 'Río Rápido', 'lb-river', { rot: 64 });
-    labels += label(1432, 140, 'Lago Largo', 'lb-river', { anchor: 'start' });
-    { const a = WM.pt(1180, 428), b = WM.pt(1470, 740); labels += tower(a.x, a.y, 0.6) + tower(b.x, b.y, 1.1); }
-    labels += label(392, 198, 'Lago Evendim', 'lb-river', { anchor: 'middle' });
-    labels += label(1112, 726, 'Emyn Muil', 'lb-minor', { anchor: 'end' });
-    labels += label(470, 524, 'Bosque Viejo', 'lb-minor', { anchor: 'middle' });
-    labels += label(712, 445, 'Colinas del Viento', 'lb-minor', { anchor: 'start' });
-    labels += label(612, 285, 'Colinas del Norte', 'lb-minor', { anchor: 'middle' });
+    labels += label(1290, 470, 'ERIADOR', 'lb-region');
+    labels += label(418, 430, 'LINDON', 'lb-region sm', { rot: -82 });
+    labels += label(760, 975, 'La Comarca', 'lb-area');
+    labels += label(2720, 1080, 'RHOVANION', 'lb-region');
+    labels += label(2600, 660, 'Bosque Negro', 'lb-area');
+    labels += label(2010, 1475, 'ROHAN', 'lb-region');
+    labels += label(1890, 1905, 'GONDOR', 'lb-region');
+    labels += label(2950, 1805, 'MORDOR', 'lb-region dark');
+    labels += label(2040, 300, 'Montañas Nubladas', 'lb-range', { rot: -84 });
+    labels += label(1790, 1800, 'Montañas Blancas', 'lb-range');
+    labels += label(2930, 1385, 'Ered Lithui', 'lb-range');
+    labels += label(2560, 1800, 'Ephel Dúath', 'lb-range', { rot: -80 });
+    labels += label(640, 200, 'Ered Luin', 'lb-range', { rot: -86 });
+    labels += label(190, 1250, 'BELEGAER · EL GRAN MAR', 'lb-sea', { rot: -90 });
+    labels += label(1520, 2140, 'Bahía de Belfalas', 'lb-sea sm');
+    labels += label(2178, 780, 'Anduin', 'lb-river', { rot: 86 });
+    labels += label(872, 1160, 'Brandivino', 'lb-river', { rot: 80 });
+    labels += label(1405, 1140, 'Fontegrís', 'lb-river', { rot: -58 });
+    labels += label(1585, 1690, 'Isen', 'lb-river', { rot: -56 });
+    labels += label(2965, 720, 'Río Rápido', 'lb-river', { rot: 72 });
+    labels += label(2915, 290, 'Lago Largo', 'lb-river', { anchor: 'start' });
+    labels += label(790, 322, 'Lago Evendim', 'lb-river', { anchor: 'middle' });
+    labels += label(2330, 1290, 'Emyn Muil', 'lb-minor', { anchor: 'middle' });
+    labels += label(995, 860, 'Bosque Viejo', 'lb-minor', { anchor: 'middle' });
+    labels += label(1478, 930, 'Colinas del Viento', 'lb-minor', { anchor: 'start' });
+    labels += label(1270, 600, 'Quebradas del Norte', 'lb-minor', { anchor: 'middle' });
     for (const p of places) {
-      const [dx, dy, anchor] = WM.STOP_LABELS[p.key] || [0, 26, 'middle'];
+      const [dx, dy, anchor] = WM.STOP_LABELS[p.key] || [0, 30, 'middle'];
       const q = WM.pt(p.x, p.y);
-      labels += dot(p.x, p.y) + text(f1(q.x + dx), f1(q.y + dy), p.name, 'lb-stop', { anchor });
+      labels += text(f1(q.x + dx * WM.K), f1(q.y + dy * WM.K), p.name, 'lb-stop', { anchor });
     }
-
-    const frame = `<rect class="frame" x="10" y="10" width="1580" height="1080"/><rect class="frame thin" x="22" y="22" width="1556" height="1056"/>`;
-    const cartouche = `<g class="cartouche"><path d="M60 952h440q14 0 14 14v84q0 14 -14 14h-440q-14 0 -14 -14v-84q0 -14 14 -14z" class="ct-box"/>
-      <path d="M68 960h424q10 0 10 10v76q0 10 -10 10h-424q-10 0 -10 -10v-76q0 -10 10 -10z" class="ct-in"/>
-      <text class="lb-title" x="280" y="1008" text-anchor="middle">La Tierra Media</text>
-      <text class="lb-sub" x="280" y="1040" text-anchor="middle">Los caminos que parten de la Comarca</text></g>`;
-
-    cache = `<svg class="wm${RL ? ' tilt' : ''}" viewBox="0 0 ${WM.W} ${WM.H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wm-title">
+    const c = WM.pt(3080, 520);
+    const cartouche = `<g class="cartouche" transform="translate(40 ${f1(WM.H - 230)}) scale(${WM.K})"><path d="M60 952h440q14 0 14 14v84q0 14 -14 14h-440q-14 0 -14 -14v-84q0 -14 14 -14z" class="ct-box" transform="translate(0 -952)"/>
+      <path d="M68 960h424q10 0 10 10v76q0 10 -10 10h-424q-10 0 -10 -10v-76q0 -10 10 -10z" class="ct-in" transform="translate(0 -952)"/>
+      <text class="lb-title" x="280" y="56" text-anchor="middle">La Tierra Media</text>
+      <text class="lb-sub" x="280" y="88" text-anchor="middle">Los caminos que parten de la Comarca</text></g>`;
+    cache = `<svg class="wm tablero${RL ? ' tilt' : ''}" viewBox="0 0 ${WM.W} ${WM.H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wm-title">
       <title id="wm-title">Mapa de la Tierra Media con el recorrido del viaje del mes desde Hobbiton, en la Comarca.</title>
-      <defs>
-        <pattern id="wm-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="4" class="hatch"/></pattern>
-        <pattern id="wm-waves" width="46" height="30" patternUnits="userSpaceOnUse"><path d="M4 16q5 -5 10 0t10 0" class="wave"/><path d="M27 4q5 -5 10 0t10 0" class="wave"/></pattern>
-        <radialGradient id="wm-glow"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".75"/><stop offset=".5" stop-color="#e2401a" stop-opacity=".28"/><stop offset="1" stop-color="#e2401a" stop-opacity="0"/></radialGradient>
-        <clipPath id="wm-sea-clip"><path d="${sea}"/></clipPath>
-      </defs>
-      <g class="wm-vec"${RL ? ` transform="translate(0 ${RL.OY}) scale(1 ${RL.C})"` : ''}>
-      <path class="gorgoroth" d="${smooth(GORGOROTH, true)}"/>
-      <path class="sea" d="${sea}"/>
-      <g clip-path="url(#wm-sea-clip)"><rect width="1600" height="1100" fill="url(#wm-waves)"/>
-        <path class="coast-halo a" d="${coastLine}"/><path class="coast-halo b" d="${coastLine}"/><path class="coast-halo c" d="${coastLine}"/></g>
-      <path class="coast" d="${coastLine}"/>
-      ${RIVERS.map(r => `<path class="${r.cls}" d="${smooth(rough(r.pts, rnd, 4, 2), false)}"/>`).join('')}
-      <path class="marsh" d="${marsh}"/>
-      ${EXTRA_RIVERS.map(r => `<path class="rv" d="${smooth(r, false)}"/>`).join('')}
-      ${LAKES.map(l => `<path class="lake" d="${smooth(l, true)}"/>`).join('')}
-      <path class="mt" d="M1062 242q3 -14 10 -16q7 3 10 16z"/><path class="mt-sh" d="M1072 226q7 3 10 16h-8z"/>
-      ${land.map(x => x.s).join('')}
-      ${doom}
-      </g>
-      <image class="wm-bg" href="${WM.BG}" x="0" y="0" width="${WM.W}" height="${WM.H}" preserveAspectRatio="none"/>
+      <rect class="wm-paper" width="${WM.W}" height="${WM.H}"/>
+      <g class="wm-bgs">${background()}</g>
       <g class="labels">${labels}</g>
-      ${(c => compass(c.x, c.y, 58))(RL ? WM.pt(1515, 300) : { x: 1515, y: 215 })}
-      ${RL ? `<g transform="translate(0 ${f1(WM.H - 60 - 1064)})">${cartouche}</g>` : cartouche}
-      ${RL ? '' : frame}
+      ${compass(c.x, c.y, 58 * WM.K)}
+      ${cartouche}
       <g id="wm-dyn"></g>
     </svg>`;
     return cache;

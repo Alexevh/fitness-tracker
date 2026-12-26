@@ -1,20 +1,33 @@
-# Relieve del mapa del Viaje
+# Tablero del mapa del Viaje
 
-`css/images/mapa/tierra-media.webp` es el fondo del mapa de la sección Viaje: una maqueta en relieve con estilo de
-videojuego, renderizada en Blender con una cámara ortográfica inclinada (40°). Tiene acantilados y playas, aguas
-turquesa con espuma, picos facetados con nieve, pinos en 3D, el canto del bloque y su sombra, con fondo transparente.
-Los rótulos, la ruta, las paradas y la brújula siguen siendo SVG ([js/walkmap.js](../../js/walkmap.js)), y el dibujo
-vectorial original queda debajo como respaldo mientras la imagen carga o si falla.
+El mapa de la sección Viaje es un tablero isométrico de la Tierra Media, al estilo de los mapas de los juegos de estrategia.
+Se renderiza en Blender (Cycles) con una cámara ortográfica inclinada 45° y se publica en teselas WebP
+(`css/images/mapa/tablero-<fila>-<columna>.webp`). El tablero mide 3200 × 2200 unidades. A la escala normal, una casa
+ocupa unos 50 px y un castillo entre 150 y 250 px. La app abre el mapa centrado en la ruta del mes y se recorre con zoom
+y arrastre.
 
-Para que el SVG coincida con la imagen, el render también escribe [js/walkrelief.js](../../js/walkrelief.js): la proyección
-de la cámara y una grilla de alturas del terreno. Un punto del dibujo `(x, y)` se ve en `(x, y·C + OY − z·ZK)`, así las
-rutas suben por los pasos de montaña. Sin ese archivo el mapa se ve de arriba, como el dibujo original.
+El tablero incluye:
+
+- Mesetas con acantilados de roca y rampas donde pasan los caminos.
+- Cordilleras de agujas de roca con nieve; las de Mordor son oscuras.
+- Ríos que bajan en cascadas, lagos y un mar con espuma.
+- Bosques, árboles sueltos, arbustos y rocas.
+- Caminos de tierra a lo largo de las rutas, con puentes, y cultivos con cercas alrededor de los pueblos.
+- Mordor con grietas de lava y el Monte del Destino.
+- Un edificio o pueblo en cada lugar: Minas Tirith, Edoras, Isengard, Barad-dûr, Rivendel, la Comarca, Bree, la Ciudad del Lago y otros.
+
+Rótulos, ruta, paradas y brújula son SVG ([js/walkmap.js](../../js/walkmap.js)). [js/walkrelief.js](../../js/walkrelief.js),
+que escribe el render, trae la proyección de la cámara, una grilla de alturas y la grilla de teselas. Un punto del mapa
+`(x, y)` se ve en `(x, y·C + OY − z·ZK)`, así rótulos y rutas quedan sobre el terreno.
 
 ## Origen y licencia
 
-Todo es propio y procedural. El relieve sale de la misma geografía del dibujo de `walkmap.js` (costa, ríos, lagos,
-cordilleras, bosques, Mordor), que ubica los lugares por su posición relativa sin calcar mapas publicados.
-Las alturas y los colores se generan con ruido en numpy. No se usa ningún mapa, textura ni modelo externo.
+- Texturas (pasto, tierra, roca, arena, nieve, ceniza, muros y tejados) y rocas escaneadas: [Poly Haven](https://polyhaven.com),
+  con licencia CC0 1.0 (dominio público). `descargar.py` las baja a `tools/map/recursos/` y anota autor y página de cada una
+  en `recursos/LICENCIAS.txt`. Esa carpeta no se sube al repositorio.
+- Árboles, agujas de roca y edificios: modelados por código en `tablero.py`.
+- Geografía: diseño propio del tablero, que ubica regiones y lugares por su posición relativa sin calcar mapas publicados.
+  Las posiciones de los lugares están en `js/walk.js` y las rutas en `js/walkmap.js`.
 
 ## Regenerar
 
@@ -22,25 +35,26 @@ Hace falta Blender 4.5 (se usó el portable en `C:/Users/Equipo/tools/blender-4.
 Desde la raíz del repo:
 
 ```sh
+python tools/map/descargar.py
 node tools/map/exportar-geo.js tools/map/geo.json
-blender -b --factory-startup -P tools/map/relieve.py -- --geo tools/map/geo.json --out <tmp>/relieve.png --picos 1.15 --proyeccion js/walkrelief.js
-python tools/map/empaquetar.py <tmp>/relieve.png css/images/mapa/tierra-media.webp --ancho 3200 --calidad 80
+blender -b --factory-startup -P tools/map/tablero.py -- --out <tmp>/tablero.png --muestras 32 --proyeccion js/walkrelief.js
+python tools/map/empaquetar.py <tmp>/tablero.png css/images/mapa --teselas 4x2
 ```
 
-- La imagen y `js/walkrelief.js` van siempre juntos: regeneralos en el mismo paso y comitealos juntos.
-- El render completo (3200 × 1974, 64 muestras) tarda unos 3 minutos con una RTX 3060 (Cycles con OptiX).
-- `--rapido` hace una prueba a mitad de resolución con 16 muestras, en menos de un minuto (con `--proyeccion` apuntá a otro archivo para no pisar el definitivo).
-- `--diagnostico` guarda los campos intermedios (tierra, ríos, montañas, bosques…) en escala de grises y termina sin renderizar.
-- `--exag` cambia la exageración vertical del relieve (por defecto 0.85), `--inclinacion` el ángulo de la cámara
-  (por defecto 40°), `--canto` el grosor del bloque, `--arboles` la separación entre árboles, `--picos` el tamaño de
-  las montañas 3D y `--sol` la intensidad del sol. El render publicado usa `--picos 1.15`.
+- Las teselas y `js/walkrelief.js` van siempre juntos: regeneralos en el mismo paso y comitealos juntos.
+- El render completo (6400 px de ancho, 32 muestras con eliminación de ruido) tarda unos 30 minutos en una RTX 3060 con OptiX.
+- `--rapido` hace una prueba a 0,8 px por unidad en unos 3 minutos. Si usás `--proyeccion`, apuntalo a otro archivo para no pisar el definitivo.
+- `--recorte x0,y0,x1,y1` renderiza solo una parte, en fracciones con y desde abajo. Sirve para revisar detalles a resolución final.
+- `--diagnostico` guarda campos intermedios (tierra, alturas, mesetas, bosques, caminos…) en escala de grises y termina sin renderizar.
+- Otras opciones: `--render` (píxeles por unidad, por defecto 2), `--inclinacion` (por defecto 45°), `--arboles` (separación
+  en el bosque), `--sol`, `--exposicion` y `--teselas` (grilla, por defecto `4x2`).
 
-Si cambiás la geografía en `walkmap.js` (por ejemplo, un río o una cordillera), volvé a correr los tres pasos para que
-el relieve coincida con los rótulos y las rutas.
+Si cambiás lugares o rutas, volvé a correr los pasos. El diseño del relieve (costa, ríos, cordilleras, mesetas, bosques)
+está al principio de `tablero.py`.
 
 ## Archivos
 
-- `exportar-geo.js`: vuelca `WM.GEO` y los trazados exactos del SVG (costa, ríos, lagos) a `geo.json`.
-- `relieve.py`: arma el mapa de alturas y los colores, construye el terreno, los árboles, los picos y el canto,
-  renderiza con luz del noroeste y escribe la proyección.
-- `empaquetar.py`: realza un poco color y contraste y convierte a WebP (conserva la transparencia).
+- `descargar.py`: baja de Poly Haven las texturas y rocas CC0.
+- `exportar-geo.js`: vuelca lugares y rutas a `geo.json`.
+- `tablero.py`: arma relieve, máscaras, agua, montañas, vegetación (instanciada con nodos de geometría) y edificios, renderiza y escribe la proyección.
+- `empaquetar.py`: realza un poco color y contraste y corta el render en teselas WebP.

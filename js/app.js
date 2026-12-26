@@ -990,9 +990,9 @@
   function setupMap() {
     const box = $('#wm-box');
     box.innerHTML = WM.svg(allPlaces());
-    // Con el relieve cargado se oculta el dibujo vectorial de abajo (si la imagen falla, queda el dibujo).
-    const bg = box.querySelector('.wm-bg'), svgEl = box.querySelector('svg');
-    if (bg) { bg.addEventListener('load', () => svgEl.classList.add('has-bg')); bg.addEventListener('error', () => bg.remove()); }
+    // Mientras cargan las teselas del tablero se ve un fondo de papel; una tesela que falla se quita.
+    const svgEl = box.querySelector('svg');
+    for (const bg of box.querySelectorAll('.wm-bg')) { bg.addEventListener('load', () => svgEl.classList.add('has-bg')); bg.addEventListener('error', () => bg.remove()); }
     map.ready = true;
     const ptrs = new Map();
     let drag = null, moved = 0;
@@ -1081,10 +1081,10 @@
     const reached = new Set(m.reached.map(p => p.key));
     const end = m.stops[m.stops.length - 1].key;
     const stops = m.stops.map(p => { const q = WM.pt(p.x, p.y); return `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
-      <circle class="st-hit" cx="${q.x}" cy="${q.y}" r="22"/><circle class="st-dot" cx="${q.x}" cy="${q.y}" r="${p.key === end || p.key === 'hobbiton' ? 10 : 8}"/></g>`; }).join('');
+      <circle class="st-hit" cx="${q.x}" cy="${q.y}" r="${22 * WM.K}"/><circle class="st-dot" cx="${q.x}" cy="${q.y}" r="${(p.key === end || p.key === 'hobbiton' ? 10 : 8) * WM.K}"/></g>`; }).join('');
     const ep = WM.pt(W.PLACES[end].x, W.PLACES[end].y);
-    const embers = m.complete ? `<g class="embers${end === 'doom' ? '' : ' gold'}">${Array.from({ length: 12 }, (_, i) => `<circle cx="${ep.x - 20 + (i * 37) % 44}" cy="${ep.y - 50 + (i * 13) % 20}" r="${1.5 + (i % 3)}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
-    const ring = `<g class="traveler" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"><circle class="tv-pulse" r="16"/><circle class="tv-ring" r="9"/><circle class="tv-shine" r="9"/></g>`;
+    const embers = m.complete ? `<g class="embers${end === 'doom' ? '' : ' gold'}">${Array.from({ length: 12 }, (_, i) => `<circle cx="${ep.x + (-20 + (i * 37) % 44) * WM.K}" cy="${ep.y + (-50 + (i * 13) % 20) * WM.K}" r="${(1.5 + (i % 3)) * WM.K}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
+    const ring = `<g class="traveler" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)}) scale(${WM.K})"><circle class="tv-pulse" r="16"/><circle class="tv-ring" r="9"/><circle class="tv-shine" r="9"/></g>`;
     $('#wm-dyn').innerHTML = base + done + stops + embers + ring;
     $('#wm-box svg').classList.toggle('complete', m.complete);
     map.pos = pos;
@@ -1159,11 +1159,13 @@
     if (!map.vb || map.fitKey !== m.ym + m.dest) {
       map.fitKey = m.ym + m.dest;
       if (!map.vb) fitView();
-      if ($('#wm-box').clientWidth < 700) { const pos = travelerAt(m); centerOn(pos.x, pos.y, Math.min(640, WM.H / mapAspect() * 0.95)); }
+      // El tablero se mira de cerca, como en un juego: si la ruta entera no entra a buena escala, se centra en la posición actual.
+      if ($('#wm-box').clientWidth < 700) { const pos = travelerAt(m); centerOn(pos.x, pos.y, Math.min(760, WM.H / mapAspect() * 0.95)); }
       else {
-        const b = WM.bbox(m.journey.route, m.dest), pad = 110, asp = mapAspect();
-        const w = Math.max(900, b.x1 - b.x0 + pad * 2, (b.y1 - b.y0 + pad * 2) / asp);
-        centerOn((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, w);
+        const b = WM.bbox(m.journey.route, m.dest), pad = 160, asp = mapAspect(), MAXW = 1700;
+        const w = Math.max(1100, b.x1 - b.x0 + pad * 2, (b.y1 - b.y0 + pad * 2) / asp);
+        if (w <= MAXW) centerOn((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, w);
+        else { const pos = travelerAt(m); centerOn(pos.x, pos.y, MAXW); }
       }
     }
     renderRoute(m);
@@ -1776,7 +1778,7 @@
       if (t.dataset.wm) {
         const a = t.dataset.wm;
         if (a === 'in') zoomAt(0.75); else if (a === 'out') zoomAt(1.35); else if (a === 'fit') fitView();
-        else if (map.pos) centerOn(map.pos.x, map.pos.y, Math.min(map.vb.w, 700));
+        else if (map.pos) centerOn(map.pos.x, map.pos.y, Math.min(map.vb.w, 1100));
         return;
       }
       if (t.dataset.day) {
