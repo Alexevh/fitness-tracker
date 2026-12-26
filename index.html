@@ -22,6 +22,7 @@
     <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4"/></symbol>
     <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
@@ -40,6 +41,7 @@
       <a href="#mediciones" data-route="mediciones"><svg aria-hidden="true"><use href="#i-ruler"/></svg><span>Mediciones</span></a>
       <a href="#actividad" data-route="actividad"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span>Actividad</span></a>
       <a href="#ayuno" data-route="ayuno"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Ayuno</span></a>
+      <a href="#viaje" data-route="viaje"><svg aria-hidden="true"><use href="#i-map"/></svg><span>Viaje</span></a>
       <a href="#recompensas" data-route="recompensas"><svg aria-hidden="true"><use href="#i-trophy"/></svg><span>Recompensas</span></a>
       <a href="#objetivos" data-route="objetivos"><svg aria-hidden="true"><use href="#i-target"/></svg><span>Objetivos</span></a>
     </nav>
@@ -311,6 +313,73 @@
   </div>
 </section>
 
+<!-- ============================== VIAJE ============================== -->
+<section class="view" id="view-viaje" data-view="viaje" aria-labelledby="h-viaje" hidden>
+  <div class="wrap">
+    <div class="view-head">
+      <div><h1 id="h-viaje" tabindex="-1">Viaje a Mordor</h1>
+      <p>Cada mes, un viaje nuevo de la Comarca al Monte del Destino. El recorrido completo equivale a tu meta del mes y avanzás con los pasos que registrás cada día.</p></div>
+      <label class="week-pick"><span class="lab">Mes</span><select id="v-month"></select></label>
+    </div>
+  </div>
+  <div class="wrap wrap-map">
+    <div class="wm-shell" id="wm-shell">
+      <div class="wm-box" id="wm-box" tabindex="0" role="group" aria-label="Mapa del viaje. Usá las flechas para desplazarlo y + o − para acercar o alejar."></div>
+      <div class="wm-hud" id="wm-hud" aria-hidden="true"></div>
+      <div class="wm-tools" role="group" aria-label="Controles del mapa">
+        <button type="button" class="wm-btn" data-wm="in" aria-label="Acercar">+</button>
+        <button type="button" class="wm-btn" data-wm="out" aria-label="Alejar">−</button>
+        <button type="button" class="wm-btn" data-wm="fit" aria-label="Ver el mapa completo">⤢</button>
+        <button type="button" class="wm-btn" data-wm="me" aria-label="Centrar en tu posición">◎</button>
+      </div>
+    </div>
+  </div>
+  <div class="wrap">
+    <div id="v-done"></div>
+    <div class="block viaje-grid">
+      <section class="card" aria-labelledby="h-v-state">
+        <div class="card-head"><h2 id="h-v-state">Tu avance</h2><span class="muted small" id="v-month-lbl"></span></div>
+        <div id="v-state"></div>
+        <form id="v-steps-form" class="form v-steps" novalidate aria-labelledby="h-v-steps">
+          <h3 id="h-v-steps">Registrar pasos del reloj</h3>
+          <p class="form-err" id="v-form-err" role="alert" hidden></p>
+          <div class="fgrid">
+            <div class="field">
+              <label for="v-date">Fecha <span class="unit">DD/MM/AAAA</span></label>
+              <div class="date-field"><input id="v-date" name="date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"><button type="button" class="icon-btn pick" aria-label="Elegir fecha en el calendario"><svg aria-hidden="true"><use href="#i-cal"/></svg></button><input type="date" class="native" tabindex="-1" aria-hidden="true"></div>
+              <p class="err" id="v-date-err"></p>
+            </div>
+            <div class="field"><label for="v-steps">Pasos del día</label><input id="v-steps" name="steps" type="text" inputmode="numeric" autocomplete="off" placeholder="9500"><p class="err" id="v-steps-err"></p></div>
+          </div>
+          <p class="hint" id="v-steps-hint" aria-live="polite"></p>
+          <div class="form-actions"><button class="btn primary" type="submit">Guardar pasos</button></div>
+        </form>
+      </section>
+      <section class="card v-journal" aria-labelledby="h-v-place" aria-live="polite">
+        <div class="card-head"><h2 id="h-v-place">Diario de viaje</h2></div>
+        <div id="v-place"></div>
+      </section>
+    </div>
+    <section class="card block" aria-labelledby="h-v-stops">
+      <div class="card-head"><h2 id="h-v-stops">Itinerario</h2><span class="muted small">Tocá un lugar para leer su historia</span></div>
+      <ol class="stops" id="v-stops"></ol>
+    </section>
+    <form id="wv-form" class="card block form" novalidate aria-labelledby="h-wv">
+      <h2 id="h-wv">Meta del mes</h2>
+      <p class="muted small">Los cambios valen desde este mes. Los meses anteriores conservan la meta y el factor con que se calcularon.</p>
+      <p class="form-err" id="wv-form-err" role="alert" hidden></p>
+      <div class="fgrid">
+        <div class="field"><label for="wv-unit">Medir en</label><select id="wv-unit" name="unit"><option value="km">Kilómetros</option><option value="steps">Pasos</option></select><p class="err" id="wv-unit-err"></p></div>
+        <div class="field"><label for="wv-goal">Meta mensual <span class="unit" id="wv-goal-unit">km</span></label><input id="wv-goal" name="goal" type="text" inputmode="decimal" autocomplete="off" placeholder="120"><p class="err" id="wv-goal-err"></p></div>
+        <div class="field"><label for="wv-stepsPerKm">Pasos por kilómetro</label><input id="wv-stepsPerKm" name="stepsPerKm" type="text" inputmode="decimal" autocomplete="off" placeholder="1300"><p class="err" id="wv-stepsPerKm-err"></p></div>
+      </div>
+      <p class="hint">Kilómetros = pasos ÷ pasos por kilómetro. Con 1.300 pasos por kilómetro, 10.000 pasos son 7,69 km. Si tu reloj indica otra relación, ajustala acá.</p>
+      <div class="form-actions"><button class="btn primary" type="submit">Guardar meta</button></div>
+    </form>
+    <p class="muted small" style="margin-top:16px">Mapa e ilustraciones dibujados para esta app, inspirados en la geografía de <i>El Señor de los Anillos</i>, de J. R. R. Tolkien. No es material oficial.</p>
+  </div>
+</section>
+
 <!-- ============================== RECOMPENSAS ============================== -->
 <section class="view" id="view-recompensas" data-view="recompensas" aria-labelledby="h-recompensas" hidden>
   <div class="wrap">
@@ -459,6 +528,8 @@
 
 <script src="js/utils.js"></script>
 <script src="js/rewards.js"></script>
+<script src="js/walk.js"></script>
+<script src="js/walkmap.js"></script>
 <script src="js/store.js"></script>
 <script src="js/analytics.js"></script>
 <script src="js/charts.js"></script>

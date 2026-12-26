@@ -72,7 +72,7 @@ h1[tabindex="-1"]:focus { outline: none }
   .nav a { padding: 10px 10px }
   .privacy span { display: none }
 }
-@media (max-width: 960px) and (min-width: 761px) { .nav a svg { display: none } }
+@media (max-width: 1020px) and (min-width: 761px) { .nav a svg { display: none } .nav a { padding: 10px 8px; font-size: 15px } .brand span { display: none } }
 
 @media (max-width: 760px) {
   .top-in { min-height: 56px }
@@ -357,6 +357,118 @@ tr:hover td { background: color-mix(in srgb, var(--surface2) 60%, transparent) }
 .lv-row { display: grid; grid-template-columns: 40px minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start }
 .lv-row .lvl-n { margin-top: 30px }
 .lv-row input:disabled { opacity: .65 }
+
+/* Viaje por la Tierra Media */
+.wrap-map { max-width: 1480px }
+.wm-shell { --ink: #3d2b18; --paper: #f1e2bb; position: relative; border-radius: 18px; overflow: hidden; box-shadow: 0 2px 6px rgb(0 0 0 / .12), 0 18px 48px -20px rgb(60 30 0 / .45);
+  border: 1px solid #c9ad74; color: #3d2b18;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .13 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 45% 40%, #f6ead0 0%, #eedcb0 55%, #dcc08a 88%, #c9a66a 100%) }
+.wm-box { height: clamp(380px, 74vh, 880px); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; outline-offset: -4px }
+.wm-box.grabbing { cursor: grabbing }
+.wm-box svg { display: block; width: 100%; height: 100% }
+.wm-hud { position: absolute; left: 14px; top: 14px; background: rgb(244 232 200 / .92); border: 1px solid #b8995e; border-radius: 10px; padding: 6px 12px; font: italic 15px/1.3 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; color: #3d2b18; pointer-events: none; box-shadow: 0 2px 8px rgb(60 30 0 / .15) }
+.wm-tools { position: absolute; right: 14px; top: 14px; display: grid; gap: 6px }
+.wm-btn { width: 42px; height: 42px; border-radius: 10px; border: 1px solid #b8995e; background: rgb(244 232 200 / .94); color: #3d2b18; font: 700 20px/1 Georgia, serif; cursor: pointer; box-shadow: 0 2px 8px rgb(60 30 0 / .15) }
+.wm-btn:hover { background: #fff6dc }
+.wm .sea { fill: rgb(110 135 140 / .2) }
+.wm .wave { fill: none; stroke: rgb(55 75 80 / .28); stroke-width: 1.1 }
+.wm .coast-halo { fill: none; stroke: rgb(55 75 80 / .1) }
+.wm .coast-halo.a { stroke-width: 34 } .wm .coast-halo.b { stroke-width: 18; stroke: rgb(55 75 80 / .12) } .wm .coast-halo.c { stroke-width: 7; stroke: rgb(55 75 80 / .16) }
+.wm .coast { fill: none; stroke: #3d2b18; stroke-width: 2.2; stroke-linejoin: round }
+.wm .rv { fill: none; stroke: #4f6f80; stroke-width: 1.9; stroke-linecap: round }
+.wm .rv.big { stroke-width: 3 } .wm .rv.thin { stroke-width: 1.2 }
+.wm .mt { fill: rgb(242 228 192 / .94); stroke: #3d2b18; stroke-width: 1.3; stroke-linejoin: round }
+.wm .mt-sh { fill: url(#wm-hatch); stroke: none }
+.wm .hatch { stroke: #3d2b18; stroke-width: .9; opacity: .55 }
+.wm .mt-snow { fill: #fffaf0; stroke: none }
+.wm .hill { fill: none; stroke: #5a4125; stroke-width: 1.2; stroke-linecap: round }
+.wm .tr { fill: rgb(115 125 60 / .34); stroke: #3d3a1c; stroke-width: 1 }
+.wm path.tr { fill: none }
+.wm .gorgoroth { fill: rgb(80 35 20 / .13) }
+.wm .marsh { fill: none; stroke: #4b5a3a; stroke-width: .9 }
+.wm .lava { fill: none; stroke: #e2401a; stroke-width: 2.6; stroke-linecap: round }
+.wm .smoke { fill: none; stroke: rgb(60 45 40 / .55); stroke-width: 1.8; stroke-linecap: round }
+.wm .pl, .wm .tw { fill: #3d2b18 }
+.wm text { font-family: "Palatino Linotype", "Book Antiqua", Palatino, "Iowan Old Style", Georgia, serif; fill: #3a2814; paint-order: stroke; stroke: rgb(244 231 198 / .85); stroke-width: 4px; stroke-linejoin: round }
+.wm .lb-region { font-size: 30px; letter-spacing: .42em; font-weight: 600; fill: #4a3418 }
+.wm .lb-region.sm { font-size: 18px; letter-spacing: .3em }
+.wm .lb-region.dark { fill: #5a1a0e }
+.wm .lb-area { font-size: 20px; font-style: italic; font-weight: 600 }
+.wm .lb-range { font-size: 15px; font-style: italic; letter-spacing: .14em }
+.wm .lb-sea { font-size: 26px; font-style: italic; letter-spacing: .5em; fill: #33494f }
+.wm .lb-sea.sm { font-size: 18px; letter-spacing: .2em }
+.wm .lb-river { font-size: 13px; font-style: italic; fill: #33566a }
+.wm .lb-minor { font-size: 13.5px; font-style: italic }
+.wm .lb-stop { font-size: 19px; font-weight: 700; font-variant: small-caps; letter-spacing: .03em; fill: #2a1a0a; stroke-width: 5px }
+.wm .lb-title { font-size: 40px; font-style: italic; font-weight: 600; stroke: none }
+.wm .lb-sub { font-size: 15px; font-style: italic; stroke: none }
+.wm .lb-compass { font-size: 24px; font-weight: 700 }
+.wm .ct-box { fill: rgb(244 232 200 / .96); stroke: #3d2b18; stroke-width: 2 }
+.wm .ct-in { fill: none; stroke: #3d2b18; stroke-width: 1 }
+.wm .frame { fill: none; stroke: #3d2b18; stroke-width: 3 } .wm .frame.thin { stroke-width: 1 }
+.wm .c-ring { fill: rgb(244 232 200 / .55); stroke: #3d2b18; stroke-width: 1.4 } .wm .c-ring.thin { fill: none; stroke-width: .8 }
+.wm .c-pt.a { fill: #3d2b18 } .wm .c-pt.b { fill: #f1e2bb; stroke: #3d2b18; stroke-width: .8 } .wm .c-hub { fill: #8b1a1a }
+/* Ruta y viajero */
+.wm .rt-base { fill: none; stroke: #8b1a1a; stroke-width: 3; stroke-dasharray: 1 9; stroke-linecap: round; opacity: .75 }
+.wm .rt-halo { fill: none; stroke: rgb(255 246 222 / .85); stroke-width: 10; stroke-linecap: round }
+.wm .rt-done { fill: none; stroke: #8b1a1a; stroke-width: 4.5; stroke-linecap: round }
+.wm .st { cursor: pointer }
+.wm .st-hit { fill: transparent }
+.wm .st-dot { fill: #f6ead0; stroke: #6b5a45; stroke-width: 2.5; stroke-dasharray: 3 2.5 }
+.wm .st.v .st-dot { fill: #8b1a1a; stroke: #fff3d6; stroke-width: 2.5; stroke-dasharray: none }
+.wm .st.sel .st-dot { stroke: #d4a017; stroke-width: 4; stroke-dasharray: none }
+.wm .st:hover .st-dot { stroke: #d4a017 }
+.wm .traveler { pointer-events: none }
+.wm .tv-pulse { fill: rgb(255 210 80 / .35); animation: tv-pulse 2.2s ease-out infinite; transform-box: fill-box; transform-origin: center }
+.wm .tv-ring { fill: none; stroke: #c8960e; stroke-width: 5 }
+.wm .tv-shine { fill: none; stroke: #fff1a8; stroke-width: 1.2; stroke-dasharray: 10 47; stroke-dashoffset: -4 }
+@keyframes tv-pulse { 0% { transform: scale(.6); opacity: 1 } 100% { transform: scale(1.8); opacity: 0 } }
+.wm.complete .doom circle { animation: doom-glow 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center }
+@keyframes doom-glow { 50% { transform: scale(1.35); opacity: .8 } }
+.wm .embers circle { fill: #ff7a1a; animation: ember 3.2s ease-out infinite; opacity: 0 }
+@keyframes ember { 0% { transform: translateY(0); opacity: 0 } 15% { opacity: 1 } 100% { transform: translateY(-70px); opacity: 0 } }
+/* Tarjetas del viaje */
+.viaje-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start }
+@media (max-width: 900px) { .viaje-grid { grid-template-columns: minmax(0, 1fr) } }
+.v-prog { background: var(--surface2) } .v-prog > div { background: #8b1a1a }
+.v-pct { margin: 8px 0 4px }
+.v-steps { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line) }
+.journal { display: grid; gap: 6px }
+.art-frame { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid #c9ad74; background: #f3e4bf; aspect-ratio: 240 / 150 }
+.art-frame .art { display: block; width: 100%; height: 100% }
+.art-frame.big { max-width: 420px; width: 100% }
+.journal.locked .art { filter: grayscale(1) blur(3px); opacity: .45 }
+.lock { position: absolute; inset: 0; display: grid; place-items: center; color: #3d2b18 }
+.lock svg { width: 42px; height: 42px }
+.j-region { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 8px }
+.j-name { font: italic 700 26px/1.15 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif }
+.j-story { font: 17px/1.6 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif }
+.j-nav { display: flex; justify-content: space-between; margin-top: 6px }
+.stops { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px }
+.stop { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: start; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); cursor: pointer }
+.stop-txt, .stop-at { display: grid; gap: 1px } .stop-at { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums }
+.stop-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px dashed var(--muted); display: grid; place-items: center; font-size: 13px; font-weight: 800 }
+.stop.v .stop-dot { background: #8b1a1a; border: 0; color: #fff }
+.stop.next { border-color: #c8960e }
+.stop.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink) }
+.done-card { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 24px; border-color: #c8960e;
+  background: linear-gradient(135deg, color-mix(in srgb, #ff7a1a 10%, var(--surface)), var(--surface)) }
+.done-card h2 { font: italic 700 30px/1.15 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; margin: 4px 0 10px }
+@media (max-width: 760px) { .done-card { grid-template-columns: minmax(0, 1fr) } }
+.dlg .art-frame { margin-bottom: 4px }
+/* Ilustraciones (tinta sobre pergamino) */
+.art-ink path, .art-ink circle, .art-ink ellipse { fill: none; stroke: #3d2b18; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.art-ink .a-sky { fill: #f3e4bf; stroke: none } .art-ink .a-sky.dark { fill: #4a403a } .art-ink .a-sky.red { fill: #d29a72 }
+.art-ink .a-fill { fill: #e6cf98 } .art-ink .a-door { fill: #6f8f3f } .art-ink .a-thin { stroke-width: 1.2 } .art-ink .a-ink { fill: #3d2b18 }
+.art-ink .a-moon { fill: #fff6d8 } .art-ink .a-water { stroke: #4f6f80 } .art-ink .a-snow { fill: #fffdf6; stroke: none }
+.art-ink .a-rock { fill: #7d6e5c; stroke: none } .art-ink .a-dark { fill: #3b2f2a } .art-ink .a-trunk { stroke: #8c8c84 }
+.art-ink .a-gold { fill: #e6b94a; stroke: #8a6418; stroke-width: 1.4 } .art-ink .a-flag { fill: #3f6b3a } .art-ink .a-wall { fill: #faf5ea; stroke-width: 1.4 }
+.art-ink .a-ember { fill: #ff6a1a; stroke: none } .art-ink .a-lava { stroke: #ff6a1a; stroke-width: 3 } .art-ink .a-ring { stroke: #c8960e; stroke-width: 3.5 } .art-ink .a-ring2 { stroke: #fff0a0; stroke-width: 1 }
+.art-ink .smoke { stroke: rgb(60 45 40 / .6) }
+.art-ink .a-glow { fill: url(#art-glow); stroke: none }
+@media (prefers-reduced-motion: reduce) { .wm .embers { display: none } }
 
 /* Diálogo y avisos */
 dialog { border: 0; border-radius: 18px; padding: 0; max-width: min(520px, calc(100vw - 32px)); width: 100%; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px rgb(0 0 0 / .35) }

@@ -4,6 +4,7 @@
   'use strict';
   const U = root.U;
   const R = root.R || (typeof require !== 'undefined' ? require('./rewards.js') : null);
+  const W = root.W || (typeof require !== 'undefined' ? require('./walk.js') : null);
   const KEY = 'avance.data.v1';
 
   const FIELDS = {
@@ -38,6 +39,8 @@
     evaluations: [],  // semanas cerradas: { week, items, bonuses, total, evaluatedAt }
     levels: R.defaultLevels(), // { name, weight|null (automático) }
     milestones: [],   // niveles desbloqueados: { level, name, threshold, weight, date }
+    // Viaje mensual: meta actual, factor pasos→km, meta y factor usados en meses anteriores y meses ya celebrados.
+    walk: { ...W.DEFAULT, history: {}, celebrated: [] },
     updatedAt: null,
   });
 
@@ -359,6 +362,64 @@
   }
   function setLevels(levels) { state.levels = cleanLevels(levels); commit(); }
 
+  // ---------- Viaje mensual ----------
+  const YM = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const walkField = (unit) => unit === 'km'
+    ? { k: 'goal', label: 'Meta', unit: 'km', min: W.LIMITS.km[0], max: W.LIMITS.km[1], dec: 2 }
+    : { k: 'goal', label: 'Meta', unit: 'pasos', min: W.LIMITS.steps[0], max: W.LIMITS.steps[1], int: true };
+  const SPK = { k: 'stepsPerKm', label: 'Pasos por kilómetro', unit: 'pasos', min: W.LIMITS.stepsPerKm[0], max: W.LIMITS.stepsPerKm[1], dec: 1 };
+  function validateWalk(raw) {
+    const errors = {};
+    const unit = raw.unit === 'steps' ? 'steps' : 'km';
+    const goal = num(walkField(unit), raw.goal, errors);
+    if (goal == null && !errors.goal) errors.goal = 'Indicá la meta del mes.';
+    const stepsPerKm = num(SPK, raw.stepsPerKm, errors);
+    if (stepsPerKm == null && !errors.stepsPerKm) errors.stepsPerKm = 'Indicá cuántos pasos equivalen a un kilómetro.';
+    return { value: { unit, goal, stepsPerKm }, errors, ok: !hasErrors(errors) };
+  }
+  function cleanGoal(g) {
+    if (!g || typeof g !== 'object') return null;
+    const r = validateWalk(g);
+    return r.ok ? r.value : null;
+  }
+  function sanitizeWalk(w) {
+    const out = { ...W.DEFAULT, history: {}, celebrated: [] };
+    if (!w || typeof w !== 'object') return out;
+    const cur = cleanGoal(w);
+    if (cur) Object.assign(out, cur);
+    if (w.history && typeof w.history === 'object')
+      for (const [ym, g] of Object.entries(w.history)) { const c = YM.test(ym) && cleanGoal(g); if (c) out.history[ym] = c; }
+    out.celebrated = [...new Set(arr(w.celebrated).filter(x => typeof x === 'string' && YM.test(x)))];
+    return out;
+  }
+  /**
+   * Cambia la meta y el factor. Los meses anteriores sin meta guardada conservan la que tenían;
+   * el mes actual (y los siguientes) usan la nueva.
+   */
+  function setWalk(value) {
+    const w = state.walk, cur = W.ym(U.todayISO()), old = { unit: w.unit, goal: w.goal, stepsPerKm: w.stepsPerKm };
+    for (const ym of W.months(state, 1200)) if (ym < cur && !w.history[ym]) w.history[ym] = { ...old };
+    Object.assign(w, value);
+    w.history[cur] = { ...value };
+    commit();
+  }
+  function markCelebrated(ym) {
+    if (state.walk.celebrated.includes(ym)) return false;
+    state.walk.celebrated.push(ym); commit(); return true;
+  }
+  /**
+   * Pasos de un día: actualiza el registro de actividad de esa fecha (o lo crea). Hay un solo registro por día,
+   * así que corregir los pasos reemplaza el valor anterior y nunca lo suma dos veces.
+   */
+  function setDaySteps(date, steps) {
+    const ex = state.activities.find(a => a.date === date);
+    const raw = ex ? { ...ex, date: U.fmtDate(date), steps } : { date: U.fmtDate(date), steps, notes: '' };
+    const r = validate('activity', raw, { excludeId: ex ? ex.id : undefined });
+    if (!r.ok) return r;
+    save('activity', r.value, ex ? ex.id : undefined);
+    return r;
+  }
+
   // ---------- Persistencia ----------
   const sortList = a => a.sort((x, y) => x.date.localeCompare(y.date));
   function sanitizeState(obj) {
@@ -384,6 +445,7 @@
       for (const k in res.value.goals) if (res.value.goals[k] != null && !res.errors[k]) s.goals[k] = res.value.goals[k];
     }
     Object.assign(s, sanitizeRewards(obj));
+    s.walk = sanitizeWalk(obj.walk);
     s.updatedAt = obj.updatedAt || null;
     return s;
   }
@@ -475,6 +537,7 @@
       profile: state.profile, goals: state.goals,
       measurements: state.measurements, activities: state.activities, fasts: state.fasts,
       rewards: state.rewards, ledger: state.ledger, evaluations: state.evaluations, levels: state.levels, milestones: state.milestones,
+      walk: state.walk,
     }, null, 2);
   }
   const csvCell = v => {
@@ -619,6 +682,7 @@
       }
       summary.rewards = true;
     }
+    if (isJSON && data.walk && (mode === 'replace' || JSON.stringify(state.walk) === JSON.stringify(empty().walk))) state.walk = sanitizeWalk(data.walk);
     commit();
     summary.snapshot = snapshot;
     return summary;
@@ -680,6 +744,9 @@
       profile: { startWeight: ms[0].weight, startDate: start, targetWeight: 83, targetDate: U.addDays(today, 84), height: 178 },
       measurements: ms, activities: as, fasts: fs,
     };
+    // Viaje: meta de 220 km este mes (en curso) y 180 km el mes anterior (completo).
+    const prevYM = W.ym(U.addDays(`${W.ym(today)}-01`, -1));
+    state.walk = { ...W.DEFAULT, goal: 220, history: { [prevYM]: { unit: 'km', goal: 180, stepsPerKm: 1300 } }, celebrated: [] };
     // Recompensas de ejemplo y las últimas seis semanas cerradas.
     state.rewards = R.EXAMPLE_REWARDS.map(r => ({ id: U.uid(), ...r, createdAt: new Date().toISOString() }));
     const prnd = U.rng(77);
@@ -702,6 +769,7 @@
     validate, validateGoals, save, remove, restore, setGoals,
     FAST_MAX_H, FAST_MAX_TARGET_H, validateFast, activeFast, saveFast, removeFast, restoreFast,
     exportJSON, exportCSV, importText, parseCSV, replaceAll, clear, sample,
+    validateWalk, setWalk, markCelebrated, setDaySteps,
     validateReward, saveReward, removeReward, restoreReward, addExampleRewards, redeem, undoRedeem,
     closeWeek, reopenWeek, validateLevels, setLevels,
   };

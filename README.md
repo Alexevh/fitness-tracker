@@ -11,6 +11,7 @@ Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas,
 - **Sueño**: horas dormidas la noche anterior, en el registro diario de actividad, con meta por noche, gráfico diario con promedio de 7 días, resumen semanal y correlación con el cambio de peso.
 - **Mediciones** y **Actividad**: CRUD completo con validación, detección de fechas duplicadas, edición, borrado con deshacer, filtros por rango y un mapa de calor de pasos.
 - **Ayuno**: cronómetro con anillo de progreso para el ayuno en curso (empezar ahora, "ya empecé antes", corregir inicio, cambiar la meta, terminar o descartar), aviso opcional al cumplir la meta mientras la app esté abierta, estadísticas (promedio, más largo, metas cumplidas, racha), gráfico de horas por día e historial con CRUD. La meta puede ser de 1 h hasta una semana (atajos de 12 h a 7 días o un valor libre). Valida superposiciones, un solo ayuno en curso y una duración máxima de 10 días. Las horas de ayuno también entran en el análisis entre pesajes.
+- **Viaje a Mordor**: desafío mensual de caminata sobre un mapa de la Tierra Media dibujado en SVG para esta app (pergamino, cordilleras, bosques, ríos, rosa de los vientos). El recorrido de Hobbiton al Monte del Destino equivale a la meta del mes (en km o pasos) y sus 11 paradas se reparten en proporción. Avanza con los pasos del registro diario de Actividad (km = pasos ÷ pasos por kilómetro, 1.300 por defecto); también se pueden cargar los pasos del reloj desde la vista, y corregir un día reemplaza sus pasos sin sumarlos dos veces. Muestra la ruta recorrida, la posición actual, lugares visitados y pendientes, una ilustración y un texto por parada, y una celebración al llegar. El mapa se desplaza y amplía con el mouse, el teclado o los dedos. Cada mes guarda la meta y el factor con que se calculó.
 - **Recompensas**: puntos por evaluación semanal (lunes a domingo), canje por recompensas propias y niveles según el peso.
   - *Semana*: las acciones verificables se calculan solas con los registros (pesaje, perímetros, 3 sesiones de pesas, karate a 15 pts por sesión hasta 3, promedio de pasos ≥ meta con al menos 4 días anotados); el plan alimentario y la hidratación se confirman con una casilla. Bonificaciones: bajar ≥ 1 kg (35), ≥ 0,5 kg (20) o mantener el peso (10), comparando el promedio semanal con el de la última semana anterior con pesajes, solo la mayor; cintura −1 cm (30); cada 4 semanas seguidas con pesaje (100). Cada semana se cierra una sola vez y nunca resta puntos.
   - *Catálogo*: ABM de recompensas (nombre, descripción, categoría, costo) agrupadas por categoría, canje con verificación de saldo y deshacer.
@@ -43,10 +44,12 @@ Prueban la lógica sin interfaz (fechas, números, validación, CRUD, import/exp
 ## Estructura
 
 ```
-index.html            Estructura de las seis vistas
+index.html            Estructura de las siete vistas
 css/styles.css        Estilos
 js/utils.js           Fechas, números en español y estadística
 js/rewards.js         Puntuación semanal, saldo de puntos y niveles por peso
+js/walk.js            Viaje mensual: progreso, paradas y conversión de pasos a km
+js/walkmap.js         Mapa SVG de la Tierra Media e ilustraciones de las paradas
 js/store.js           localStorage, validación, CRUD, JSON/CSV, datos de ejemplo
 js/analytics.js       Tendencia, objetivo, periodos y correlaciones
 js/charts.js          Gráficos SVG interactivos propios

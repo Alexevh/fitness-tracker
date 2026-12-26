@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const U = require('../js/utils.js');
 const R = require('../js/rewards.js');
+const W = require('../js/walk.js');
+const WM = require('../js/walkmap.js');
 const Store = require('../js/store.js');
 const A = require('../js/analytics.js');
 
@@ -316,4 +318,68 @@ test('recompensas y puntos viajan en el respaldo JSON', () => {
   assert.equal(Store.get().rewards.length, s.rewards.length);
   Store.importText(json, 'r.json', 'merge');
   assert.equal(R.balance(Store.get()), bal, 'combinar no duplica movimientos');
+});
+
+// ---------- Viaje mensual ----------
+test('viaje: pasos a km, progreso proporcional a la meta y paradas', () => {
+  Store.clear();
+  const ym = W.ym(U.todayISO()), d1 = `${ym}-01`;
+  assert.equal(W.current(Store.get()).stepsPerKm, 1300);
+  Store.setDaySteps(d1, '13.000');
+  let m = W.month(Store.get(), ym);
+  assert.equal(m.km, 10);
+  assert.equal(m.goal, 120);
+  assert.ok(Math.abs(m.progress - 10 / 120) < 1e-12);
+  assert.deepEqual(m.reached.map(p => p.key), ['hobbiton']);
+  assert.equal(m.next.key, 'bree');
+  assert.ok(Math.abs(m.toNext - 5) < 1e-9, 'Bree está a 15 km de 120');
+  // Corregir los pasos del mismo día reemplaza el valor: no se cuentan dos veces.
+  Store.setDaySteps(d1, '19500');
+  m = W.month(Store.get(), ym);
+  assert.equal(m.steps, 19500); assert.equal(m.km, 15);
+  assert.equal(Store.get().activities.length, 1);
+  assert.equal(m.last.key, 'bree');
+  // Los demás datos del día se conservan.
+  const a = Store.get().activities[0];
+  Store.save('activity', { ...a, weightsMin: 40 }, a.id);
+  Store.setDaySteps(d1, '20000');
+  assert.equal(Store.get().activities[0].weightsMin, 40);
+  assert.equal(W.fmtAmount(W.stepsToKm(10000, 1300), 'km'), '7,69 km');
+});
+
+test('viaje: cambiar meta o factor no altera los meses anteriores y la meta se completa', () => {
+  Store.clear();
+  const ym = W.ym(U.todayISO()), prev = W.ym(U.addDays(`${ym}-01`, -1));
+  Store.setDaySteps(`${prev}-10`, '26000'); // 20 km
+  Store.setDaySteps(`${ym}-01`, '26000');
+  assert.ok(Store.validateWalk({ unit: 'km', goal: '0', stepsPerKm: '1300' }).errors.goal);
+  assert.ok(Store.validateWalk({ unit: 'km', goal: '50', stepsPerKm: '10' }).errors.stepsPerKm);
+  const v = Store.validateWalk({ unit: 'km', goal: '20', stepsPerKm: '1000' });
+  assert.ok(v.ok);
+  Store.setWalk(v.value);
+  const p = W.month(Store.get(), prev), c = W.month(Store.get(), ym);
+  assert.equal(p.goal, 120); assert.equal(p.stepsPerKm, 1300); assert.equal(p.km, 20);
+  assert.equal(c.goal, 20); assert.equal(c.km, 26);
+  assert.ok(c.complete); assert.equal(c.progress, 1); assert.equal(c.last.key, 'doom');
+  assert.ok(Store.markCelebrated(ym)); assert.ok(!Store.markCelebrated(ym));
+  const steps = W.month(Store.get(), ym);
+  Store.setWalk(Store.validateWalk({ unit: 'steps', goal: '52000', stepsPerKm: '1300' }).value);
+  assert.equal(W.month(Store.get(), ym).progress, 0.5);
+  assert.ok(steps.complete);
+  const json = Store.exportJSON();
+  Store.clear();
+  Store.importText(json, 'r.json', 'replace');
+  assert.equal(Store.get().walk.unit, 'steps');
+  assert.equal(W.month(Store.get(), prev).goal, 120);
+});
+
+test('mapa: SVG con todas las paradas, un tramo por parada e ilustraciones', () => {
+  const svg = WM.svg(W.STOPS);
+  assert.match(svg, /^<svg class="wm"/);
+  for (const p of W.STOPS) assert.ok(svg.includes(p.name.replace('ô', 'ô')), p.name);
+  assert.equal(WM.segments().length, W.STOPS.length - 1);
+  assert.deepEqual(WM.ROUTE.filter(p => p[2]).map(p => p[2]), W.STOPS.map(p => p.key));
+  for (const p of W.STOPS) assert.match(WM.art(p.key, p.name), /<svg class="art"/);
+  assert.deepEqual(W.segmentAt(0), { i: 0, t: 0 });
+  assert.deepEqual(W.segmentAt(1), { i: W.STOPS.length - 2, t: 1 });
 });

@@ -1,7 +1,7 @@
 /* Avance — interfaz: navegación, formularios, vistas y gestión de datos. */
 (function () {
   'use strict';
-  const { U, Store, Charts, A, R } = window;
+  const { U, Store, Charts, A, R, W, WM } = window;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = U.esc;
@@ -11,11 +11,11 @@
   const UI_KEY = 'avance.ui.v1';
   const ui = { wRange: '3m', aRange: '3m', aMetric: 'steps', segMin: '7', scMetric: 'steps', mFilter: 'all', aFilter: '90',
     bodyMode: 'delta', mSeries: { waist: true, back: true, legs: true, arms: true }, mLimit: 40, aLimit: 40, pAll: false,
-    fRange: '30', fFilter: '90', fTarget: null, fLimit: 40, rTab: 'resumen', rAll: false };
+    fRange: '30', fFilter: '90', fTarget: null, fLimit: 40, rTab: 'resumen', rAll: false, vMonth: null, vStop: null };
   try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) { /* sin preferencias */ }
-  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false, rAll: false, rWeek: null })); } catch (e) { /* ignorar */ } };
+  const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, mLimit: 40, aLimit: 40, fLimit: 40, pAll: false, rAll: false, rWeek: null, vMonth: null, vStop: null })); } catch (e) { /* ignorar */ } };
 
-  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', recompensas: 'Recompensas', objetivos: 'Objetivos' };
+  const ROUTES = { dashboard: 'Dashboard', mediciones: 'Mediciones', actividad: 'Actividad', ayuno: 'Ayuno', viaje: 'Viaje', recompensas: 'Recompensas', objetivos: 'Objetivos' };
   const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182 };
   const rangeFrom = k => RANGE_DAYS[k] ? U.addDays(U.todayISO(), -RANGE_DAYS[k]) : null;
   const BODY = [
@@ -144,11 +144,13 @@
       if (!r.ok) return;
       const before = A.goal(Store.get());
       const lvBefore = new Set(Store.get().milestones.map(m => m.level));
+      const wBefore = kind === 'activity' && r.value.steps != null ? walkReached(r.value.date) : null;
       const wasEdit = !!c.editId;
       try { Store.save(kind, r.value, c.editId); }
       catch (err) { toast(err.message); return; }
       toast(wasEdit ? 'Cambios guardados.' : txt.saved);
       if (kind === 'measurement' && r.value.weight != null) { celebrate(before, r.value); levelToast(lvBefore); }
+      if (wBefore != null) walkToast(r.value.date, wBefore);
       c.reset();
     });
     return c;
@@ -204,6 +206,7 @@
     else if (r === 'mediciones') renderMeasurements();
     else if (r === 'actividad') renderActivity();
     else if (r === 'ayuno') renderFasting();
+    else if (r === 'viaje') renderViaje();
     else if (r === 'recompensas') renderRewards();
     else if (r === 'objetivos') renderGoals();
   }
@@ -911,6 +914,288 @@
     }
   }
 
+  // ---------------------------------------------------------------- Viaje mensual por la Tierra Media
+  const fmtKm = km => `${U.fmtFixed(km, 2)} km`;
+  const stopMark = (p, m) => W.fmtAmount(p.at * m.goal, m.unit);
+  const map = { ready: false, vb: null, segs: null, lens: null };
+
+  /** Encuadre del mapa: el viewBox sigue la proporción de la caja para que no queden márgenes raros. */
+  function mapAspect() { const b = $('#wm-box'); return b.clientHeight / Math.max(1, b.clientWidth); }
+  function setView(x, y, w) {
+    const asp = mapAspect(), fitW = Math.max(WM.W, WM.H / asp);
+    w = Math.max(240, Math.min(fitW, w));
+    const h = w * asp;
+    x = w >= WM.W ? (WM.W - w) / 2 : Math.max(0, Math.min(WM.W - w, x));
+    y = h >= WM.H ? (WM.H - h) / 2 : Math.max(0, Math.min(WM.H - h, y));
+    map.vb = { x, y, w, h };
+    $('#wm-box svg').setAttribute('viewBox', `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+  }
+  const fitView = () => setView(0, 0, Infinity);
+  function zoomAt(f, cx, cy) {
+    const v = map.vb, nw = v.w * f;
+    if (cx == null) { cx = v.x + v.w / 2; cy = v.y + v.h / 2; }
+    const asp = mapAspect(), nh = nw * asp;
+    setView(cx - (cx - v.x) * (nw / v.w), cy - (cy - v.y) * (nh / v.h), nw);
+  }
+  function centerOn(px, py, w) { const asp = mapAspect(); setView(px - w / 2, py - w * asp / 2, w); }
+  /** Punto del mapa (coordenadas del dibujo) bajo una posición de pantalla. */
+  function toMap(clientX, clientY) {
+    const r = $('#wm-box').getBoundingClientRect(), v = map.vb;
+    return [v.x + (clientX - r.left) / r.width * v.w, v.y + (clientY - r.top) / r.height * v.h];
+  }
+
+  function setupMap() {
+    const box = $('#wm-box');
+    box.innerHTML = WM.svg(W.STOPS);
+    map.ready = true;
+    const ptrs = new Map();
+    let drag = null, moved = 0;
+    box.addEventListener('wheel', e => {
+      e.preventDefault();
+      const [cx, cy] = toMap(e.clientX, e.clientY);
+      zoomAt(Math.exp(e.deltaY * 0.0015), cx, cy);
+    }, { passive: false });
+    box.addEventListener('pointerdown', e => {
+      box.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      moved = 0;
+      drag = { vb: { ...map.vb }, pts: [...ptrs.values()].map(p => [...p]) };
+      box.classList.add('grabbing');
+    });
+    box.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId) || !drag) return;
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      const r = box.getBoundingClientRect(), k = drag.vb.w / r.width, now = [...ptrs.values()];
+      if (now.length === 1 && drag.pts.length === 1) {
+        const dx = now[0][0] - drag.pts[0][0], dy = now[0][1] - drag.pts[0][1];
+        moved = Math.max(moved, Math.hypot(dx, dy));
+        setView(drag.vb.x - dx * k, drag.vb.y - dy * k, drag.vb.w);
+      } else if (now.length >= 2 && drag.pts.length >= 2) {
+        const d0 = Math.hypot(drag.pts[0][0] - drag.pts[1][0], drag.pts[0][1] - drag.pts[1][1]);
+        const d1 = Math.hypot(now[0][0] - now[1][0], now[0][1] - now[1][1]);
+        const m0 = [(drag.pts[0][0] + drag.pts[1][0]) / 2, (drag.pts[0][1] + drag.pts[1][1]) / 2];
+        const m1 = [(now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2];
+        moved = 99;
+        const f = d0 / Math.max(1, d1), nw = drag.vb.w * f;
+        const ax = drag.vb.x + (m0[0] - r.left) * k, ay = drag.vb.y + (m0[1] - r.top) * k; // punto del mapa bajo el centro inicial
+        const k2 = nw / r.width;
+        setView(ax - (m1[0] - r.left) * k2, ay - (m1[1] - r.top) * k2, nw);
+      }
+    });
+    const end = e => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (moved < 6 && e.type === 'pointerup') {
+        const el = document.elementFromPoint(e.clientX, e.clientY), st = el && el.closest('[data-stop]');
+        if (st) selectStop(st.dataset.stop, false);
+      }
+      drag = ptrs.size ? { vb: { ...map.vb }, pts: [...ptrs.values()].map(p => [...p]) } : null;
+      if (!ptrs.size) box.classList.remove('grabbing');
+    };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+    box.addEventListener('keydown', e => {
+      const v = map.vb, s = v.w * 0.12;
+      const k = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
+      if (k) { e.preventDefault(); setView(v.x + k[0], v.y + k[1], v.w); }
+      else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(0.8); }
+      else if (e.key === '-') { e.preventDefault(); zoomAt(1.25); }
+      else if (e.key === '0') { e.preventDefault(); fitView(); }
+    });
+    if ('ResizeObserver' in window) new ResizeObserver(() => { if (map.vb) setView(map.vb.x, map.vb.y, map.vb.w); }).observe(box);
+  }
+
+  /** Largo de cada tramo de la ruta (se mide una vez, con el mapa visible). */
+  function routeLengths() {
+    if (map.lens) return map.lens;
+    map.segs = WM.segments();
+    const svg = $('#wm-box svg'), ns = 'http://www.w3.org/2000/svg';
+    map.lens = map.segs.map(d => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.appendChild(p); const L = p.getTotalLength(); p.remove(); return L; });
+    return map.lens;
+  }
+  /** Posición del viajero en el mapa según el progreso del mes. */
+  function travelerAt(progress) {
+    const lens = routeLengths(), { i, t } = W.segmentAt(progress);
+    const ns = 'http://www.w3.org/2000/svg', p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', map.segs[i]); $('#wm-box svg').appendChild(p);
+    const pt = p.getPointAtLength(lens[i] * Math.max(0, Math.min(1, t))); p.remove();
+    return { i, t, x: pt.x, y: pt.y };
+  }
+
+  function renderRoute(m) {
+    const lens = routeLengths(), pos = travelerAt(m.progress), selKey = ui.vStop;
+    let base = '', done = '';
+    map.segs.forEach((d, i) => {
+      base += `<path class="rt-base" d="${d}"/>`;
+      if (i < pos.i || m.complete) done += `<path class="rt-halo" d="${d}"/><path class="rt-done" d="${d}"/>`;
+      else if (i === pos.i && pos.t > 0) {
+        const L = lens[i] * pos.t;
+        done += `<path class="rt-halo" d="${d}" stroke-dasharray="${L.toFixed(1)} ${(lens[i] + 20).toFixed(1)}"/><path class="rt-done" d="${d}" stroke-dasharray="${L.toFixed(1)} ${(lens[i] + 20).toFixed(1)}"/>`;
+      }
+    });
+    const reached = new Set(m.reached.map(p => p.key));
+    const stops = W.STOPS.map(p => `<g class="st${reached.has(p.key) ? ' v' : ' p'}${p.key === selKey ? ' sel' : ''}" data-stop="${p.key}">
+      <circle class="st-hit" cx="${p.x}" cy="${p.y}" r="22"/><circle class="st-dot" cx="${p.x}" cy="${p.y}" r="${p.key === 'doom' || p.key === 'hobbiton' ? 10 : 8}"/></g>`).join('');
+    const embers = m.complete ? `<g class="embers">${Array.from({ length: 12 }, (_, i) => `<circle cx="${1340 + (i * 37) % 44}" cy="${770 + (i * 13) % 20}" r="${1.5 + (i % 3)}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join('')}</g>` : '';
+    const ring = `<g class="traveler" transform="translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"><circle class="tv-pulse" r="16"/><circle class="tv-ring" r="9"/><circle class="tv-shine" r="9"/></g>`;
+    $('#wm-dyn').innerHTML = base + done + stops + embers + ring;
+    $('#wm-box svg').classList.toggle('complete', m.complete);
+    map.pos = pos;
+  }
+
+  function selectStop(key, scroll) {
+    ui.vStop = key;
+    const m = W.month(Store.get(), ui.vMonth);
+    renderJournal(m); renderStops(m);
+    for (const g of $$('#wm-dyn .st')) g.classList.toggle('sel', g.dataset.stop === key);
+    if (scroll) { const j = $('.v-journal'); j.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' }); }
+  }
+
+  function renderJournal(m) {
+    const p = W.STOPS.find(x => x.key === ui.vStop) || m.last;
+    const got = m.reached.some(x => x.key === p.key);
+    const idx = W.STOPS.indexOf(p);
+    $('#v-place').innerHTML = `<div class="journal${got ? '' : ' locked'}">
+      <div class="art-frame">${WM.art(p.key, got ? `Ilustración de ${p.name}` : 'Ilustración bloqueada')}${got ? '' : '<span class="lock" aria-hidden="true"><svg><use href="#i-lock"/></svg></span>'}</div>
+      <p class="j-region">${esc(p.region)} · parada ${idx + 1} de ${W.STOPS.length}</p>
+      <h3 class="j-name">${esc(p.name)}</h3>
+      ${got ? `<p class="j-story">${esc(p.story)}</p><p class="muted small">${p.at === 0 ? 'Punto de partida del viaje.' : `Llegaste a los ${esc(stopMark(p, m))}.`}</p>`
+        : `<p class="muted">Este lugar se desbloquea a los <b>${esc(stopMark(p, m))}</b>. Te ${m.unit === 'km' ? 'faltan' : 'faltan'} ${esc(W.fmtAmount(Math.max(0, p.at * m.goal - m.done), m.unit))}.</p>`}
+      <div class="j-nav"><button type="button" class="btn sm ghost" data-vstep="-1" ${idx === 0 ? 'disabled' : ''}>← Anterior</button><button type="button" class="btn sm ghost" data-vstep="1" ${idx === W.STOPS.length - 1 ? 'disabled' : ''}>Siguiente →</button></div>
+    </div>`;
+  }
+
+  function renderStops(m) {
+    const reached = new Set(m.reached.map(p => p.key)), cur = m.last && m.last.key;
+    $('#v-stops').innerHTML = W.STOPS.map(p => {
+      const v = reached.has(p.key), isNext = m.next && m.next.key === p.key;
+      const st = p.key === cur && !m.complete ? 'Estás acá' : v ? 'Visitado' : isNext ? `Faltan ${W.fmtAmount(Math.max(0, p.at * m.goal - m.done), m.unit)}` : 'Pendiente';
+      return `<li><button type="button" class="stop${v ? ' v' : ''}${p.key === ui.vStop ? ' sel' : ''}${isNext ? ' next' : ''}" data-vstop="${p.key}" aria-pressed="${p.key === ui.vStop}">
+        <span class="stop-dot" aria-hidden="true">${v ? '✓' : ''}</span>
+        <span class="stop-txt"><b>${esc(p.name)}</b><span class="muted small">${esc(p.region)}</span></span>
+        <span class="stop-at">${esc(stopMark(p, m))}<span class="muted small">${esc(st)}</span></span></button></li>`;
+    }).join('');
+  }
+
+  let walkDirty = false;
+  function fillWalkForm(force) {
+    if (walkDirty && !force) return;
+    const w = Store.get().walk, f = $('#wv-form').elements;
+    f.unit.value = w.unit; f.goal.value = U.toInput(w.goal); f.stepsPerKm.value = U.toInput(w.stepsPerKm);
+    $('#wv-goal-unit').textContent = w.unit === 'km' ? 'km' : 'pasos';
+    showErrors($('#wv-form'), 'wv', {});
+    walkDirty = false;
+  }
+
+  function stepsHint() {
+    const f = $('#v-steps-form').elements, s = Store.get();
+    const iso = U.parseDMY(f.date.value), n = U.parseNum(f.steps.value);
+    const spk = iso ? W.goalFor(s, W.ym(iso)).stepsPerKm : s.walk.stepsPerKm;
+    const ex = iso ? s.activities.find(a => a.date === iso) : null;
+    const parts = [];
+    if (n != null && !Number.isNaN(n) && n >= 0) parts.push(`${U.fmt(Math.round(n), 0)} pasos = ${fmtKm(W.stepsToKm(n, spk))} (a ${U.fmt(spk, 1)} pasos por km)`);
+    if (ex && ex.steps != null) parts.push(`Ese día ya tiene ${U.fmt(ex.steps, 0)} pasos (${fmtKm(W.stepsToKm(ex.steps, spk))}): se van a reemplazar, no sumar.`);
+    $('#v-steps-hint').textContent = parts.join(' · ');
+  }
+
+  function renderViaje() {
+    const s = Store.get();
+    if (!map.ready) setupMap();
+    const months = W.months(s);
+    if (!months.includes(ui.vMonth)) ui.vMonth = months[0];
+    $('#v-month').innerHTML = months.map((ym, i) => `<option value="${ym}" ${ym === ui.vMonth ? 'selected' : ''}>${esc(W.monthName(ym))}${i === 0 ? ' (en curso)' : ''}</option>`).join('');
+    const m = W.month(s, ui.vMonth);
+    if (!W.STOPS.some(p => p.key === ui.vStop)) ui.vStop = m.last.key;
+    if (!map.vb) {
+      fitView();
+      if ($('#wm-box').clientWidth < 700) { const pos = travelerAt(m.progress); centerOn(pos.x, pos.y, Math.min(640, WM.H / mapAspect() * 0.95)); }
+    }
+    renderRoute(m);
+    const pct = Math.floor(m.progress * 1000) / 10;
+    $('#wm-hud').innerHTML = `<b>${esc(W.fmtAmount(m.done, m.unit))}</b> de ${esc(W.fmtAmount(m.goal, m.unit))} · ${esc(U.fmt(pct, 1))} %`;
+    $('#v-month-lbl').textContent = W.monthName(m.ym);
+    const facts = [
+      ['Pasos del mes', `${U.fmt(m.steps, 0)}`],
+      ['Kilómetros', fmtKm(m.km)],
+      ['Meta', W.fmtAmount(m.goal, m.unit)],
+      ['Días con pasos', `${m.stepDays} de ${m.elapsed || m.days}`],
+    ];
+    let next;
+    if (m.complete) next = '<p class="insight">Llegaste al Monte del Destino. Todo lo que camines de acá a fin de mes es de regalo.</p>';
+    else {
+      next = `<p class="insight">Próximo destino: <b>${esc(m.next.name)}</b>, a ${esc(W.fmtAmount(m.toNext, m.unit))}.</p>`;
+      if (m.current && m.perDay) next += `<p class="muted small">Para llegar al Monte del Destino a fin de mes te faltan ${esc(W.fmtAmount(m.remaining, m.unit))}: unos ${esc(m.unit === 'km' ? `${U.fmtFixed(m.perDay, 2)} km (${U.fmt(Math.round(m.perDay * m.stepsPerKm), 0)} pasos)` : `${U.fmt(Math.round(m.perDay), 0)} pasos (${U.fmtFixed(m.perDay / m.stepsPerKm, 2)} km)`)} por día, contando hoy.</p>`;
+      else if (m.past) next += '<p class="muted small">Este mes ya terminó. El viaje queda guardado tal como llegó.</p>';
+    }
+    $('#v-state').innerHTML = `<div class="progress v-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Progreso del viaje del mes"><div style="width:${pct}%"></div></div>
+      <p class="v-pct"><b>${esc(U.fmt(pct, 1))} %</b> del camino · ${m.reached.length - 1} de ${W.STOPS.length - 1} paradas</p>
+      <dl class="plan-list">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${next}
+      <p class="muted small" style="margin-top:8px">Factor de este mes: ${esc(U.fmt(m.stepsPerKm, 1))} pasos por kilómetro. Los pasos salen del registro diario de Actividad.</p>`;
+    $('#v-steps-form').hidden = !m.current;
+    $('#v-done').innerHTML = m.complete ? `<section class="card done-card" aria-labelledby="h-v-done"><div class="art-frame big">${WM.art('doom', 'El Monte del Destino')}</div>
+      <div><p class="j-region">${esc(W.monthName(m.ym))}</p><h2 id="h-v-done">¡Llegaste al Monte del Destino!</h2>
+      <p>${esc(W.fmtAmount(m.done, m.unit))} caminados${m.unit === 'km' ? ` (${U.fmt(m.steps, 0)} pasos)` : ` (${fmtKm(m.km)})`}, de la Comarca a Mordor, paso a paso. El viaje del mes está completo.</p></div></section>` : '';
+    renderJournal(m);
+    renderStops(m);
+    fillWalkForm(false);
+    stepsHint();
+    if (m.complete && !s.walk.celebrated.includes(m.ym) && !dlg.open) {
+      Store.markCelebrated(m.ym);
+      ask({ title: '¡Llegaste al Monte del Destino!', buttons: [{ label: 'Celebrar', value: 'ok', kind: 'primary' }],
+        body: `<div class="art-frame big">${WM.art('doom', 'El Monte del Destino')}</div><p>Completaste el viaje de ${esc(W.monthName(m.ym))}: ${esc(W.fmtAmount(m.goal, m.unit))} desde Hobbiton hasta la montaña de fuego. Cada día de caminata te trajo hasta acá.</p>` });
+    }
+  }
+
+  /** Paradas alcanzadas en el mes de una fecha (para avisar al llegar a una nueva). */
+  const walkReached = iso => W.month(Store.get(), W.ym(iso)).reached.length;
+  function walkToast(iso, before) {
+    const m = W.month(Store.get(), W.ym(iso));
+    if (m.reached.length <= before) return;
+    const p = m.reached[m.reached.length - 1];
+    const go = () => { ui.vMonth = m.ym; ui.vStop = p.key; if (location.hash !== '#viaje') location.hash = 'viaje'; else render(); };
+    toast(m.complete ? '¡Llegaste al Monte del Destino! El viaje del mes está completo.' : `Llegaste a ${p.name}. Hay una nueva historia en tu diario de viaje.`, { action: 'Ver', onAction: go });
+  }
+
+  function setupViaje() {
+    const sf = $('#v-steps-form');
+    sf.elements.date.value = U.fmtDate(U.todayISO());
+    sf.addEventListener('input', stepsHint);
+    sf.elements.date.addEventListener('blur', () => {
+      const iso = U.parseDMY(sf.elements.date.value), ex = iso && Store.get().activities.find(a => a.date === iso);
+      if (ex && ex.steps != null && !sf.elements.steps.value) sf.elements.steps.value = String(ex.steps);
+      stepsHint();
+    });
+    sf.addEventListener('submit', e => {
+      e.preventDefault();
+      const raw = readForm(sf), iso = U.parseDMY(raw.date), errors = {};
+      if (!raw.date.trim()) errors.date = 'Ingresá la fecha (DD/MM/AAAA).';
+      else if (!iso) errors.date = 'Fecha inválida. Usá el formato DD/MM/AAAA.';
+      else if (iso > U.todayISO()) errors.date = 'La fecha no puede ser futura.';
+      if (!String(raw.steps).trim()) errors.steps = 'Ingresá los pasos del día.';
+      if (Object.keys(errors).length) { showErrors(sf, 'v', errors); return; }
+      const before = walkReached(iso);
+      const r = Store.setDaySteps(iso, raw.steps);
+      if (!r.ok) { showErrors(sf, 'v', { date: r.errors.date, steps: r.errors.steps, _form: r.errors._form }); return; }
+      showErrors(sf, 'v', {});
+      const spk = W.goalFor(Store.get(), W.ym(iso)).stepsPerKm;
+      toast(`Pasos del ${U.fmtDate(iso)}: ${U.fmt(r.value.steps, 0)} (${fmtKm(W.stepsToKm(r.value.steps, spk))}).`);
+      walkToast(iso, before);
+      sf.elements.steps.value = ''; sf.elements.date.value = U.fmtDate(U.todayISO()); stepsHint();
+    });
+    const wf = $('#wv-form');
+    wf.addEventListener('input', e => { walkDirty = true; if (e.target.name === 'unit') $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; });
+    wf.addEventListener('change', e => { if (e.target.name === 'unit') { walkDirty = true; $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; } });
+    wf.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = Store.validateWalk(readForm(wf));
+      showErrors(wf, 'wv', r.errors);
+      if (!r.ok) return;
+      Store.setWalk(r.value);
+      fillWalkForm(true);
+      toast(`Meta del mes: ${W.fmtAmount(r.value.goal, r.value.unit)}, con ${U.fmt(r.value.stepsPerKm, 1)} pasos por kilómetro.`);
+    });
+  }
+
   // ---------------------------------------------------------------- Recompensas
   const R_TABS = ['resumen', 'semana', 'catalogo', 'progresion'];
   const pts = n => `${U.fmt(n, 0)} pts`;
@@ -1278,7 +1563,7 @@
       return;
     }
     fillGoalsForm(true);
-    fillLevelsForm(true);
+    fillLevelsForm(true); fillWalkForm(true);
     toast(`Importados: ${sum.measurements} mediciones, ${sum.activities} registros de actividad y ${sum.fasts} ayunos${sum.rewards ? ', con puntos y recompensas' : ''}.`, { action: 'Deshacer', onAction: () => { Store.replaceAll(sum.snapshot); fillGoalsForm(true); toast('Importación deshecha.'); } });
     if (sum.skipped.length) {
       await ask({ title: `${sum.skipped.length} filas omitidas`, buttons: [{ label: 'Entendido', value: 'ok', kind: 'primary' }],
@@ -1314,7 +1599,7 @@
     clear: async () => {
       if (!await confirmDlg('¿Borrar todos los datos?', 'Se eliminarán todas las mediciones, la actividad, los ayunos, los objetivos, los puntos, las recompensas y los niveles guardados en este navegador.', 'Borrar todo', true)) return;
       const snap = Store.clear();
-      fillGoalsForm(true); fillLevelsForm(true);
+      fillGoalsForm(true); fillLevelsForm(true); fillWalkForm(true);
       toast('Datos borrados.', { action: 'Deshacer', onAction: () => { Store.replaceAll(snap); fillGoalsForm(true); } });
     },
     'more-m': () => { ui.mLimit += 40; renderMeasurements(); },
@@ -1353,6 +1638,18 @@
       if (t.dataset.del) { if (t.dataset.del === 'fast') deleteFast(t.dataset.id); else if (t.dataset.del === 'reward') deleteReward(t.dataset.id); else deleteRecord(t.dataset.del, t.dataset.id); return; }
       if (t.dataset.redeem) { redeemReward(t.dataset.redeem); return; }
       if (t.dataset.rgo) { goTab(t.dataset.rgo); return; }
+      if (t.dataset.vstop) { selectStop(t.dataset.vstop, true); $(`[data-vstop="${t.dataset.vstop}"]`).focus({ preventScroll: true }); return; }
+      if (t.dataset.vstep) {
+        const i = W.STOPS.findIndex(p => p.key === ui.vStop) + Number(t.dataset.vstep);
+        if (W.STOPS[i]) { selectStop(W.STOPS[i].key, false); const b = $(`[data-vstep="${t.dataset.vstep}"]`); if (b && !b.disabled) b.focus(); else $('[data-vstep]:not([disabled])')?.focus(); }
+        return;
+      }
+      if (t.dataset.wm) {
+        const a = t.dataset.wm;
+        if (a === 'in') zoomAt(0.75); else if (a === 'out') zoomAt(1.35); else if (a === 'fit') fitView();
+        else if (map.pos) centerOn(map.pos.x, map.pos.y, Math.min(map.vb.w, 700));
+        return;
+      }
       if (t.dataset.day) {
         const a = Store.get().activities.find(x => x.date === t.dataset.day);
         if (a) aCrud.edit(a.id);
@@ -1372,6 +1669,7 @@
     });
     document.addEventListener('change', e => {
       const t = e.target;
+      if (t.id === 'v-month') { ui.vMonth = t.value; ui.vStop = null; renderViaje(); $('#v-month').focus(); return; }
       if (t.id === 'r-week-sel') { ui.rWeek = t.value; renderRWeek(Store.get()); $('#r-week-sel').focus(); return; }
       if (t.dataset && t.dataset.manual) {
         draftOf(ui.rWeek)[t.dataset.manual] = t.checked;
@@ -1394,6 +1692,7 @@
       if (!mCrud.editId && !$('#m-form').elements.weight.value) mCrud.reset();
       if (!aCrud.editId && !$('#a-form').elements.steps.value) aCrud.reset();
       if (!fCrud.editId && $('#f-cancel').hidden && !$('#f-form').elements.startTime.value) fCrud.reset();
+      if (!$('#v-steps-form').elements.steps.value) $('#v-steps-form').elements.date.value = U.fmtDate(day);
       render();
     });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
@@ -1426,6 +1725,7 @@
     mCrud.reset(); aCrud.reset(); fCrud.reset(); rCrud.reset();
     setupGoals();
     setupLevels();
+    setupViaje();
     bindEvents();
     Store.subscribe(() => { render(); setTitle(); });
     fillGoalsForm(true);
