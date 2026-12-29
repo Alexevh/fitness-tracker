@@ -23,8 +23,19 @@
     return out;
   }
 
+  /** Aviso de objetivo de peso cumplido, sin decir cuál es. Si después se fija otro, el anterior queda como hito. */
+  function project(s, milestones) {
+    const ID = 'constitucion-100';
+    const now = milestones.find(m => m.id === ID), before = s.rpg.achievements.find(a => a.id === ID);
+    const event = (date, category) => ({ id: `objetivo-${date}`, date, description: 'Objetivo de peso alcanzado', category });
+    return [
+      ...(before && before.date !== (now && now.date) ? [event(before.date, 'hito')] : []),
+      ...(now ? [event(now.date, 'proyecto')] : []),
+    ];
+  }
+
   function summary(s) {
-    const points = RPG.compute(s).points, week = A.weekStats(s, A.weekStart(U.todayISO()));
+    const { points, milestones } = RPG.compute(s), week = A.weekStats(s, A.weekStart(U.todayISO()));
     const round = v => Math.round(v * 100) / 100;
     const goal = (id, name, current, target, unit) => target > 0 ? [{ id, name, current: round(current), target, unit, completed: current >= target }] : [];
     return {
@@ -36,7 +47,7 @@
         ...goal('pesas-semana', 'Pesas de la semana', s.activities.filter(a => a.date >= week.start && a.date <= week.end).reduce((t, a) => t + (a.weightsMin || 0), 0), s.goals.weightsWeek, 'min'),
         ...goal('karate-semana', 'Karate de la semana', s.activities.filter(a => a.date >= week.start && a.date <= week.end).reduce((t, a) => t + (a.karateHours || 0), 0), s.goals.karateWeek, 'h'),
       ],
-      recentEvents: events(s),
+      recentEvents: [...events(s), ...project(s, milestones)],
     };
   }
 

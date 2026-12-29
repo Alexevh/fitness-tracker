@@ -30,3 +30,19 @@ test('hub: un evento por tipo de registro, sin datos personales', () => {
   assert.deepEqual(Hub.summary(Store.get()).recentEvents.map(e => e.id), ids);
   Store.clear();
 });
+
+test('hub: el objetivo de peso cumplido se avisa sin decir el peso, y queda aunque se fije otro', () => {
+  Store.clear();
+  const today = U.todayISO(), day = n => U.addDays(today, -n);
+  const goal = targetWeight => Store.setGoals({ profile: { startWeight: 87.3, startDate: day(60), targetWeight, targetDate: U.addDays(today, 30) } });
+  const marks = () => Hub.summary(Store.get()).recentEvents.filter(e => ['hito', 'proyecto'].includes(e.category)).map(e => [e.date, e.category]);
+  goal(75.4);
+  Store.save('measurement', { date: day(40), weight: 81.2, notes: '' });
+  assert.deepEqual(marks(), []);
+  Store.save('measurement', { date: day(20), weight: 75.4, notes: '' });
+  assert.deepEqual(marks(), [[day(20), 'proyecto']]);
+  assert.doesNotMatch(JSON.stringify(Hub.summary(Store.get())), /87\.3|81\.2|75\.4/);
+  goal(70.1);
+  assert.deepEqual(marks(), [[day(20), 'hito']]);
+  Store.clear();
+});
