@@ -1,4 +1,4 @@
-/* Avance — interfaz: navegación, formularios, vistas y gestión de datos. */
+/* Fitness Tracker — interfaz: navegación, formularios, vistas y gestión de datos. */
 (function () {
   'use strict';
   const { U, Store, Charts, A, R, W, WM } = window;
@@ -926,7 +926,7 @@
     const msg = `Cumpliste tu meta de ${U.fmt(f.targetH, 1)} h de ayuno.`;
     toast(`¡${msg}`);
     if (!('Notification' in window) || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
-    const opts = { body: 'Podés terminarlo cuando quieras desde Avance.', icon: 'icon.svg', tag: 'avance-ayuno-' + f.id };
+    const opts = { body: 'Podés terminarlo cuando quieras desde Fitness Tracker.', icon: 'icon.svg', tag: 'avance-ayuno-' + f.id };
     const fallback = () => { try { new Notification(msg, opts); } catch (e) { /* sin avisos */ } };
     if (navigator.serviceWorker && navigator.serviceWorker.controller)
       navigator.serviceWorker.ready.then(r => r.showNotification(msg, opts)).catch(fallback);
@@ -935,7 +935,7 @@
 
   function setTitle() {
     const f = Store.activeFast();
-    const base = `${ROUTES[ui.route] || 'Avance'} · Avance`;
+    const base = `${ROUTES[ui.route] || 'Fitness Tracker'} · Fitness Tracker`;
     document.title = f ? `${hhmm(A.fastHours(f))} h de ayuno · ${base}` : base;
   }
 
@@ -1703,13 +1703,13 @@
 
   const ACTIONS = {
     'export-json': () => {
-      const name = `avance-respaldo-${stamp()}.json`;
+      const name = `fitness-tracker-respaldo-${stamp()}.json`;
       download(name, Store.exportJSON(), 'application/json');
       window.Hub.backedUp(name);
       toast('Respaldo JSON descargado.');
     },
-    'export-csv-m': () => { download(`avance-mediciones-${stamp()}.csv`, Store.exportCSV('measurement'), 'text/csv;charset=utf-8'); toast('CSV de mediciones descargado.'); },
-    'export-csv-f': () => { download(`avance-ayunos-${stamp()}.csv`, Store.exportCSV('fast'), 'text/csv;charset=utf-8'); toast('CSV de ayunos descargado.'); },
+    'export-csv-m': () => { download(`fitness-tracker-mediciones-${stamp()}.csv`, Store.exportCSV('measurement'), 'text/csv;charset=utf-8'); toast('CSV de mediciones descargado.'); },
+    'export-csv-f': () => { download(`fitness-tracker-ayunos-${stamp()}.csv`, Store.exportCSV('fast'), 'text/csv;charset=utf-8'); toast('CSV de ayunos descargado.'); },
     'fast-start': startFast,
     'fast-end': endFast,
     'fast-earlier': () => fCrud.earlier(),
@@ -1721,7 +1721,7 @@
       renderFastNow();
     },
     'more-f': () => { ui.fLimit += 40; renderFastList(Store.get()); },
-    'export-csv-a': () => { download(`avance-actividad-${stamp()}.csv`, Store.exportCSV('activity'), 'text/csv;charset=utf-8'); toast('CSV de actividad descargado.'); },
+    'export-csv-a': () => { download(`fitness-tracker-actividad-${stamp()}.csv`, Store.exportCSV('activity'), 'text/csv;charset=utf-8'); toast('CSV de actividad descargado.'); },
     sample: async () => {
       if (!Store.isEmpty() && !await confirmDlg('¿Cargar datos de ejemplo?', 'Se reemplazarán tus datos actuales por 20 semanas de datos de ejemplo. Podés deshacerlo enseguida o exportar un respaldo antes.', 'Reemplazar', true)) return;
       const snap = JSON.parse(JSON.stringify(Store.get()));

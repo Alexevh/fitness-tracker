@@ -1,4 +1,4 @@
-# Avance · seguimiento corporal
+# Fitness Tracker · seguimiento corporal
 
 Aplicación web para seguir peso, medidas corporales (cintura, espalda, piernas, brazos) actividad física diaria (pasos, minutos de pesas, horas de karate), horas de sueño y ayunos. Funciona 100 % en el navegador: no tiene backend ni cuentas, no envía datos a ningún servidor y funciona sin conexión.
 

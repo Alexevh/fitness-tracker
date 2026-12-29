@@ -1,6 +1,6 @@
 {
-  "name": "Avance · seguimiento corporal",
-  "short_name": "Avance",
+  "name": "Fitness Tracker · seguimiento corporal",
+  "short_name": "Fitness Tracker",
   "description": "Seguimiento de peso, medidas corporales y actividad física. Funciona sin conexión y guarda los datos solo en tu navegador.",
   "lang": "es",
   "start_url": "./",

@@ -28,7 +28,7 @@
     const round = v => Math.round(v * 100) / 100;
     const goal = (id, name, current, target, unit) => target > 0 ? [{ id, name, current: round(current), target, unit, completed: current >= target }] : [];
     return {
-      appId: APP_ID, appName: 'Avance', appDescription: 'Peso, medidas, entrenamiento, sueño y ayunos.',
+      appId: APP_ID, appName: 'Fitness Tracker', appDescription: 'Peso, medidas, entrenamiento, sueño y ayunos.',
       appUrl: 'https://alexevh.github.io/fitness-tracker/', icon: 'dumbbell',
       level: points.level, xp: points.total,
       stats: { 'Días seguidos con registro': A.streak(s), 'Ayunos completados': s.fasts.filter(f => f.end).length },
