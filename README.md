@@ -56,6 +56,10 @@ Casi todas las paradas del viaje muestran una imagen de dominio público en luga
 - **Tharbad**: *St. Benezech (i.e., Saint Bénéxet), bridge, Avignon,Provence, France-LCCN2001698588*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:St._Benezech_(i.e.,_Saint_B%C3%A9n%C3%A9xet),_bridge,_Avignon,Provence,_France-LCCN2001698588.tif).
 - **Torres Blancas**: *South Stack Lighthouse, Holyhead, Wales LOC 3752429982*. Dominio público, vía [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:South_Stack_Lighthouse,_Holyhead,_Wales_LOC_3752429982.jpg).
 
+## Personal Hub
+
+Al abrir y después de cada cambio, la app deja en el navegador un resumen para [Personal Hub](https://alexevh.github.io/personal-hub/): qué tipo de registro hubo cada día, nivel, XP y metas semanales de pesas y karate. No incluye peso, medidas ni notas. El código está en `js/hub.js`. Si el hub no existe o falla, la app funciona igual.
+
 ## Uso local
 
 No requiere build. Serví la carpeta con cualquier servidor estático:

@@ -1,15 +1,17 @@
 /* Service worker: guarda la app en caché para que funcione sin conexión.
    Estrategia: responde desde la caché y actualiza en segundo plano. Solo archivos propios. */
-const CACHE = 'avance-v23';
+const PREFIX = 'avance-';
+const CACHE = PREFIX + 'v25';
 const ASSETS = ['./', './index.html', './css/styles.css', './js/utils.js', './js/rewards.js', './js/walk.js', './js/walkrelief.js', './js/walkmap.js', './js/rpg.js', './js/store.js', './js/analytics.js',
-  './js/charts.js', './js/rpgview.js', './js/app.js', './manifest.webmanifest', './icon.svg'];
+  './js/charts.js', './js/rpgview.js', './js/hub-client.iife.js', './js/hub.js', './js/app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
+// Las cachés se comparten con las otras apps de alexevh.github.io: solo se borran las propias.
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {

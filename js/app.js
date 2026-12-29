@@ -1702,7 +1702,12 @@
   }
 
   const ACTIONS = {
-    'export-json': () => { download(`avance-respaldo-${stamp()}.json`, Store.exportJSON(), 'application/json'); toast('Respaldo JSON descargado.'); },
+    'export-json': () => {
+      const name = `avance-respaldo-${stamp()}.json`;
+      download(name, Store.exportJSON(), 'application/json');
+      window.Hub.backedUp(name);
+      toast('Respaldo JSON descargado.');
+    },
     'export-csv-m': () => { download(`avance-mediciones-${stamp()}.csv`, Store.exportCSV('measurement'), 'text/csv;charset=utf-8'); toast('CSV de mediciones descargado.'); },
     'export-csv-f': () => { download(`avance-ayunos-${stamp()}.csv`, Store.exportCSV('fast'), 'text/csv;charset=utf-8'); toast('CSV de ayunos descargado.'); },
     'fast-start': startFast,
@@ -1862,6 +1867,7 @@
     Store.subscribe(() => { render(); setTitle(); });
     fillGoalsForm(true);
     route(false);
+    window.Hub.start(Store, () => ACTIONS['export-json']());
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
       navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker no registrado', err));
