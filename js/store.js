@@ -404,7 +404,7 @@
     const r = validateWalk(g);
     return r.ok ? r.value : null;
   }
-  function sanitizeWalk(w) {
+  function sanitizeWalk(w, activities) {
     const out = { ...W.DEFAULT, history: {}, celebrated: [] };
     if (!w || typeof w !== 'object') return out;
     const cur = cleanGoal(w);
@@ -412,6 +412,13 @@
     if (w.history && typeof w.history === 'object')
       for (const [ym, g] of Object.entries(w.history)) { const c = YM.test(ym) && cleanGoal(g); if (c) out.history[ym] = c; }
     out.celebrated = [...new Set(arr(w.celebrated).filter(x => typeof x === 'string' && YM.test(x)))];
+    // Quien nunca cambió la meta tenía 120 km: pasa a la meta nueva. Los meses anteriores y los ya celebrados conservan la vieja.
+    const old = W.OLD_DEFAULT;
+    if (cur && !Object.keys(out.history).length && Object.keys(old).every(k => cur[k] === old[k])) {
+      const now = W.ym(U.todayISO());
+      for (const ym of W.months({ activities }, 1200)) if (ym < now || out.celebrated.includes(ym)) out.history[ym] = { ...old };
+      Object.assign(out, W.DEFAULT);
+    }
     return out;
   }
   /**
@@ -508,7 +515,7 @@
       for (const k in res.value.goals) if (res.value.goals[k] != null && !res.errors[k]) s.goals[k] = res.value.goals[k];
     }
     Object.assign(s, sanitizeRewards(obj));
-    s.walk = sanitizeWalk(obj.walk);
+    s.walk = sanitizeWalk(obj.walk, s.activities);
     s.rpg = RPG.sanitize(obj.rpg);
     s.updatedAt = obj.updatedAt || null;
     return s;
@@ -760,7 +767,7 @@
       }
       summary.rpg = true;
     }
-    if (isJSON && data.walk && (mode === 'replace' || JSON.stringify(state.walk) === JSON.stringify(empty().walk))) state.walk = sanitizeWalk(data.walk);
+    if (isJSON && data.walk && (mode === 'replace' || JSON.stringify(state.walk) === JSON.stringify(empty().walk))) state.walk = sanitizeWalk(data.walk, state.activities);
     commit();
     summary.snapshot = snapshot;
     return summary;
@@ -831,9 +838,9 @@
       profile: { startWeight: ms[0].weight, startDate: start, targetWeight: 83, targetDate: U.addDays(today, 84), height: 178 },
       measurements: ms, activities: as, fasts: fs, rpg,
     };
-    // Viaje: meta de 220 km este mes (en curso) y 180 km el mes anterior (completo).
+    // Viaje: la meta por defecto este mes (en curso) y 180 km el mes anterior (completo).
     const prevYM = W.ym(U.addDays(`${W.ym(today)}-01`, -1));
-    state.walk = { ...W.DEFAULT, goal: 220, history: { [prevYM]: { unit: 'km', goal: 180, stepsPerKm: 1300 } }, celebrated: [] };
+    state.walk = { ...W.DEFAULT, history: { [prevYM]: { unit: 'km', goal: 180, stepsPerKm: 1300 } }, celebrated: [] };
     // Recompensas de ejemplo y las últimas seis semanas cerradas.
     state.rewards = R.EXAMPLE_REWARDS.map(r => ({ id: U.uid(), ...r, createdAt: new Date().toISOString() }));
     const prnd = U.rng(77);

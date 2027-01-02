@@ -5,7 +5,9 @@
   const U = root.U || (typeof require !== 'undefined' ? require('./utils.js') : null);
   const W = {};
 
-  W.DEFAULT = { unit: 'km', goal: 120, stepsPerKm: 1300, dest: 'doom' };
+  W.DEFAULT = { unit: 'steps', goal: 360000, stepsPerKm: 1300, dest: 'doom' };
+  /** Meta por defecto de las versiones anteriores (se reemplaza al cargar si nunca se cambió). */
+  W.OLD_DEFAULT = { unit: 'km', goal: 120, stepsPerKm: 1300, dest: 'doom' };
   W.LIMITS = { km: [1, 3000], steps: [1000, 5000000], stepsPerKm: [500, 3000] };
 
   /** Lugares: posición en el mapa (x, y) y texto que se desbloquea al llegar. */
@@ -88,26 +90,41 @@
       story: 'Torres caídas a orillas de un lago tranquilo, donde nace el Brandivino. El agua refleja el cielo como un espejo. Fue la primera capital del reino del norte; ahora es el final de tu viaje del mes.' },
   };
 
-  /** Rutas desde Hobbiton: cada parada con la fracción del recorrido completo de esa ruta. */
-  const RING = [['hobbiton', 0], ['bree', 0.125], ['amonsul', 0.19], ['rivendell', 0.25], ['caradhras', 0.33], ['moria', 0.4167],
-    ['lorien', 0.5417], ['edoras', 0.7083], ['minastirith', 0.8333], ['cirithungol', 0.92], ['doom', 1]];
-  /** El camino del Anillo hasta una parada, con esa parada en la fracción `at` de la ruta nueva. */
-  const ringTo = (key, at) => {
-    const end = RING.findIndex(([k]) => k === key), f = at / RING[end][1];
-    return RING.slice(0, end + 1).map(([k, a]) => [k, Math.round(a * f * 10000) / 10000]);
+  /**
+   * Pasos desde Hobbiton hasta cada lugar. La referencia es el Monte del Destino: 360.000 pasos. Los lugares del camino
+   * del Anillo conservan su proporción; los demás se miden sobre el mapa, con la misma escala, desde donde se separan de él.
+   */
+  W.STEPS = {
+    hobbiton: 0, bree: 45000, amonsul: 68000, rivendell: 90000, caradhras: 119000, moria: 150000, lorien: 195000, edoras: 255000,
+    minastirith: 300000, cirithungol: 331000, doom: 360000,
+    rauros: 237000, cienagas: 262000, morannon: 290000, baraddur: 334000, osgiliath: 263000, dolguldur: 236000,
+    pelargir: 330000, dolamroth: 396000,
+    tharbad: 91000, helm: 142000, isengard: 161000, fangorn: 177000,
+    trolls: 77000, highpass: 118000, carrock: 145000, beorn: 158000, elfpath: 189000, laketown: 230000, erebor: 247000,
+    fornost: 76000, annuminas: 117000,
+    buckland: 20000, bombadil: 33000, barrows: 46000,
+    michel: 14000, towers: 30000, havens: 45000,
   };
+  /** Rutas desde Hobbiton: cada parada con sus pasos desde la salida. */
+  const path = keys => keys.split(' ').map(k => [k, W.STEPS[k]]);
+  const TO_LORIEN = 'hobbiton bree amonsul rivendell caradhras moria lorien';
+  const TO_MINAS = `${TO_LORIEN} edoras minastirith`;
   W.ROUTES = {
-    ring: { name: 'El camino del Anillo', stops: RING },
-    river: { name: 'Por el Río Grande y la Puerta Negra', stops: [...ringTo('lorien', 0.48), ['rauros', 0.64], ['cienagas', 0.78], ['morannon', 0.87], ['baraddur', 1]] },
-    osgiliath: { name: 'Río abajo hasta Osgiliath', stops: [...ringTo('lorien', 0.6), ['rauros', 0.82], ['osgiliath', 1]] },
-    dolguldur: { name: 'A la colina de la hechicería', stops: [...ringTo('lorien', 0.82), ['dolguldur', 1]] },
-    gondor: { name: 'Por Gondor hasta el mar', stops: [...ringTo('minastirith', 0.72), ['pelargir', 0.84], ['dolamroth', 1]] },
-    rohan: { name: 'Por las tierras de Rohan', stops: [['hobbiton', 0], ['bree', 0.2], ['tharbad', 0.45], ['helm', 0.72], ['isengard', 0.86], ['fangorn', 1]] },
-    erebor: { name: 'Rumbo a la Montaña Solitaria', stops: [['hobbiton', 0], ['bree', 0.1], ['trolls', 0.2], ['rivendell', 0.27], ['highpass', 0.38], ['carrock', 0.47],
-      ['beorn', 0.53], ['elfpath', 0.7], ['laketown', 0.9], ['erebor', 1]] },
-    north: { name: 'Por el antiguo Reino del Norte', stops: [['hobbiton', 0], ['bree', 0.35], ['fornost', 0.65], ['annuminas', 1]] },
-    oldforest: { name: 'Por el Bosque Viejo', stops: [['hobbiton', 0], ['buckland', 0.4], ['bombadil', 0.72], ['barrows', 1]] },
-    west: { name: 'Hacia el oeste', stops: [['hobbiton', 0], ['michel', 0.35], ['towers', 0.7], ['havens', 1]] },
+    ring: { name: 'El camino del Anillo', stops: path(`${TO_MINAS} cirithungol doom`) },
+    river: { name: 'Por el Río Grande y la Puerta Negra', stops: path(`${TO_LORIEN} rauros cienagas morannon baraddur`) },
+    osgiliath: { name: 'Río abajo hasta Osgiliath', stops: path(`${TO_LORIEN} rauros osgiliath`) },
+    dolguldur: { name: 'A la colina de la hechicería', stops: path(`${TO_LORIEN} dolguldur`) },
+    gondor: { name: 'Por Gondor hasta el mar', stops: path(`${TO_MINAS} pelargir dolamroth`) },
+    rohan: { name: 'Por las tierras de Rohan', stops: path('hobbiton bree tharbad helm isengard fangorn') },
+    erebor: { name: 'Rumbo a la Montaña Solitaria', stops: path('hobbiton bree trolls rivendell highpass carrock beorn elfpath laketown erebor') },
+    north: { name: 'Por el antiguo Reino del Norte', stops: path('hobbiton bree fornost annuminas') },
+    oldforest: { name: 'Por el Bosque Viejo', stops: path('hobbiton buckland bombadil barrows') },
+    west: { name: 'Hacia el oeste', stops: path('hobbiton michel towers havens') },
+  };
+  /** Meta por defecto de un destino, en la unidad pedida. */
+  W.defaultGoal = (dest, unit, stepsPerKm = W.DEFAULT.stepsPerKm) => {
+    const steps = W.STEPS[W.isDest(dest) ? dest : W.DEFAULT.dest];
+    return unit === 'km' ? Math.round(steps / stepsPerKm * 100) / 100 : steps;
   };
   /**
    * Destinos que se pueden elegir como meta del mes: todos los lugares menos Hobbiton, cada uno en la primera
@@ -119,7 +136,7 @@
   }
   W.isDest = key => W.DESTS.some(d => d.key === key);
   const jcache = {};
-  /** Viaje hasta un destino: paradas con su fracción reescalada para que el destino sea 1. */
+  /** Viaje hasta un destino: paradas con su fracción del recorrido (el destino es 1). */
   W.journey = dest => {
     if (!W.isDest(dest)) dest = W.DEFAULT.dest;
     if (jcache[dest]) return jcache[dest];

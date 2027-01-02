@@ -325,6 +325,9 @@ test('viaje: pasos a km, progreso proporcional a la meta y paradas', () => {
   Store.clear();
   const ym = W.ym(U.todayISO()), d1 = `${ym}-01`;
   assert.equal(W.current(Store.get()).stepsPerKm, 1300);
+  assert.equal(W.current(Store.get()).goal, 360000);
+  assert.equal(W.current(Store.get()).unit, 'steps');
+  Store.setWalk({ unit: 'km', goal: 120, stepsPerKm: 1300, dest: 'doom' });
   Store.setDaySteps(d1, '13.000');
   let m = W.month(Store.get(), ym);
   assert.equal(m.km, 10);
@@ -358,7 +361,7 @@ test('viaje: cambiar meta o factor no altera los meses anteriores y la meta se c
   assert.ok(v.ok);
   Store.setWalk(v.value);
   const p = W.month(Store.get(), prev), c = W.month(Store.get(), ym);
-  assert.equal(p.goal, 120); assert.equal(p.stepsPerKm, 1300); assert.equal(p.km, 20);
+  assert.equal(p.goal, 360000); assert.equal(p.stepsPerKm, 1300); assert.equal(p.km, 20);
   assert.equal(c.goal, 20); assert.equal(c.km, 26);
   assert.ok(c.complete); assert.equal(c.progress, 1); assert.equal(c.last.key, 'doom');
   assert.ok(Store.markCelebrated(ym)); assert.ok(!Store.markCelebrated(ym));
@@ -370,7 +373,26 @@ test('viaje: cambiar meta o factor no altera los meses anteriores y la meta se c
   Store.clear();
   Store.importText(json, 'r.json', 'replace');
   assert.equal(Store.get().walk.unit, 'steps');
-  assert.equal(W.month(Store.get(), prev).goal, 120);
+  assert.equal(W.month(Store.get(), prev).goal, 360000);
+});
+
+test('viaje: meta por destino con Mordor en 360.000 pasos', () => {
+  assert.equal(W.defaultGoal('doom', 'steps'), 360000);
+  assert.equal(W.defaultGoal('doom', 'km', 1300), 276.92);
+  for (const k of Object.keys(W.PLACES)) assert.ok(k === 'hobbiton' || W.STEPS[k] > 0, k);
+  for (const d of W.DESTS) for (const unit of ['steps', 'km'])
+    assert.ok(Store.validateWalk({ unit, goal: W.defaultGoal(d.key, unit), stepsPerKm: 1300, dest: d.key }).ok, d.key);
+});
+
+test('viaje: la meta vieja sin tocar pasa a 360.000 y los meses anteriores no cambian', () => {
+  const ym = W.ym(U.todayISO()), prev = W.ym(U.addDays(`${ym}-01`, -1));
+  const activities = [{ date: `${prev}-10`, steps: 26000 }, { date: `${ym}-01`, steps: 26000 }];
+  const old = { unit: 'km', goal: 120, stepsPerKm: 1300, dest: 'doom' };
+  const load = walk => { Store.replaceAll({ activities, walk }); return [prev, ym].map(m => W.month(Store.get(), m).goal); };
+  assert.deepEqual(load({ ...old, history: {}, celebrated: [] }), [120, 360000]);
+  assert.deepEqual(load({ ...old, history: {}, celebrated: [ym] }), [120, 120], 'un mes ya celebrado sigue completo');
+  assert.deepEqual(load({ ...old, history: { [ym]: old }, celebrated: [] }), [120, 120], 'una meta elegida se respeta');
+  Store.clear();
 });
 
 test('mapa: SVG con todas las paradas, un tramo por parada e ilustraciones', () => {
@@ -399,7 +421,7 @@ test('viaje: destino elegible por mes, con paradas reescaladas', () => {
   assert.equal(m.dest, 'erebor');
   assert.equal(m.stops[m.stops.length - 1].key, 'erebor');
   assert.equal(m.progress, 0.5);
-  assert.equal(m.next.key, 'beorn');
+  assert.equal(m.next.key, 'carrock');
   assert.equal(W.month(Store.get(), prev).dest, 'doom', 'el mes anterior conserva su destino');
   const g = W.journey('minastirith');
   assert.equal(g.stops[g.stops.length - 1].at, 1);

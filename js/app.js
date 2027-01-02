@@ -1242,9 +1242,24 @@
     });
     const wf = $('#wv-form');
     wf.elements.dest.innerHTML = Object.entries(W.ROUTES).map(([rk, r]) => `<optgroup label="${esc(r.name)}">${W.DESTS.filter(d => d.route === rk)
-      .map(d => `<option value="${d.key}">${esc(W.PLACES[d.key].name)}${W.PLACES[d.key].region !== W.PLACES[d.key].name ? ` (${esc(W.PLACES[d.key].region)})` : ''}</option>`).join('')}</optgroup>`).join('');
-    wf.addEventListener('input', e => { walkDirty = true; if (e.target.name === 'unit') $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; });
-    wf.addEventListener('change', e => { if (e.target.name === 'unit') { walkDirty = true; $('#wv-goal-unit').textContent = e.target.value === 'km' ? 'km' : 'pasos'; } });
+      .map(d => `<option value="${d.key}">${esc(W.PLACES[d.key].name)}${W.PLACES[d.key].region !== W.PLACES[d.key].name ? ` (${esc(W.PLACES[d.key].region)})` : ''}: ${esc(W.fmtAmount(W.STEPS[d.key], 'steps'))}</option>`).join('')}</optgroup>`).join('');
+    wf.addEventListener('input', () => { walkDirty = true; });
+    // Elegir un destino propone su meta; cambiar la unidad convierte la que está escrita.
+    wf.addEventListener('change', e => {
+      const f = wf.elements, unit = f.unit.value, n = e.target.name;
+      if (n !== 'dest' && n !== 'unit') return;
+      walkDirty = true;
+      const typed = U.parseNum(f.stepsPerKm.value), spk = typed > 0 ? typed : W.DEFAULT.stepsPerKm;
+      if (n === 'dest') f.goal.value = U.toInput(W.defaultGoal(f.dest.value, unit, spk));
+      else {
+        $('#wv-goal-unit').textContent = unit === 'km' ? 'km' : 'pasos';
+        const g = U.parseNum(f.goal.value);
+        if (g > 0) {
+          const same = g === W.defaultGoal(f.dest.value, unit === 'km' ? 'steps' : 'km', spk);
+          f.goal.value = U.toInput(same ? W.defaultGoal(f.dest.value, unit, spk) : unit === 'km' ? Math.round(g / spk * 100) / 100 : Math.round(g * spk));
+        }
+      }
+    });
     wf.addEventListener('submit', e => {
       e.preventDefault();
       const r = Store.validateWalk(readForm(wf));
